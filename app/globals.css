@@ -426,7 +426,7 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .hero-inner { position: absolute; inset: 0; pointer-events: none; }
 .hero-inner a { pointer-events: auto; }
 .hero-copy {
-  position: absolute; left: 58%; right: var(--pad); top: 80%;
+  position: absolute; left: 61%; right: var(--pad); top: 64%;
   display: flex; flex-direction: column; align-items: center; text-align: center;
 }
 .hero-tag {
@@ -1235,133 +1235,78 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 /* ================================================================== */
 /* The mood: between the hero and the paper box                        */
 /* ================================================================== */
-.mood { position: relative; height: 360vh; background: #120e1f; }
-.mood-stage { isolation: isolate; }
-.mood-bg { position: absolute; inset: 0; background: #4a3e87 url("/hero/halftone-purple.webp") center / cover no-repeat; }
-.mood-coral {
-  position: absolute; inset: 0;
-  background: #ff4d4d url("/hero/halftone-coral.webp") center / cover no-repeat;
-  clip-path: circle(var(--r, 0%) at var(--ex, 30%) var(--ey, 55%));
+.mood { position: relative; height: 300vh; background: #0d0a16; }
+.mood-stage {
+  --burn: 0;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 50% 45% at 50% 42%, rgba(75, 63, 135, 0.28), transparent 70%),
+    #0d0a16;
 }
-
-/* the giant word behind the bust: chunky, cream, stepped violet shadow like the logo */
-.mood-big {
-  position: absolute; left: 50%; top: 40%; z-index: 1; translate: -50% -50%;
-  display: flex; white-space: nowrap;
-  font-family: var(--font-display); font-size: clamp(90px, 17vw, 300px); line-height: 0.8; text-transform: uppercase;
-  color: var(--cream); pointer-events: none;
+.mood-kicker, .mood-count {
+  position: absolute; top: 104px; z-index: 5;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(246, 240, 220, 0.75);
 }
-.mood-big span {
-  display: inline-block;
-  text-shadow: 0.02em 0.02em 0 #6a5bb4, 0.04em 0.04em 0 #4b3f85, 0.06em 0.06em 0 #2f2766, 0.08em 0.1em 0.18em rgba(10, 6, 30, 0.35);
-}
-.mood-big.one span, .mood-big.two span { opacity: 0; }
-
-/* caution-tape bands crossing the screen */
-.tape {
-  position: absolute; left: -10vw; right: -10vw; z-index: 4; overflow: hidden;
-  padding: 10px 0; pointer-events: none;
-  font-family: var(--font-display); font-size: clamp(14px, 1.5vw, 22px); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;
-  box-shadow: 0 8px 22px rgba(10, 6, 30, 0.35);
-}
-.tape.a { top: 15%; rotate: -5deg; background: var(--cream); color: var(--indigo); }
-.tape.b { bottom: 30%; rotate: 4deg; background: var(--coral); color: var(--cream); }
-.tape-run { display: inline-block; }
-
-.mood-kicker {
-  position: absolute; left: var(--pad); top: 104px; z-index: 6;
-  display: flex; align-items: center; gap: 12px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(246, 240, 220, 0.85);
-}
-.mood-kicker span { color: var(--sun); }
-.mood-kicker em { font-style: normal; letter-spacing: 0.12em; opacity: 0.7; text-transform: none; }
+.mood-kicker { left: var(--pad); }
+.mood-kicker span { color: rgba(246, 240, 220, 0.4); }
+.mood-count { right: var(--pad); font-variant-numeric: tabular-nums; }
+.mood-count b { font-family: var(--font-serif); font-weight: 400; font-size: 28px; letter-spacing: 0; color: var(--cream); margin-right: 2px; }
 
 .mood-bust {
-  --g: 0;
-  position: absolute; left: 50%; top: 47%; z-index: 2;
-  height: min(66svh, 102vw * 1.302); aspect-ratio: 546 / 711;
-  filter:
-    drop-shadow(calc(var(--g) * 7px) 0 0 rgba(255, 30, 90, 0.75))
-    drop-shadow(calc(var(--g) * -7px) 0 0 rgba(0, 230, 255, 0.65))
-    drop-shadow(0 30px 50px rgba(15, 8, 40, 0.35));
+  position: absolute; left: 50%; top: 37%; z-index: 2;
+  height: min(46svh, 70vw * 1.302); aspect-ratio: 546 / 711;
+  filter: drop-shadow(0 30px 50px rgba(0, 0, 0, 0.5)) saturate(0.85);
 }
-.mood-bust img { display: block; width: 100%; height: 100%; user-select: none; }
+.mood-bust img { display: block; width: 100%; height: 100%; user-select: none; -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent); mask-image: linear-gradient(to bottom, #000 78%, transparent); }
 .mood-ember {
-  position: absolute; width: 5%; aspect-ratio: 1; margin: -2.5% 0 0 -2.5%; border-radius: 50%;
+  position: absolute; width: 3.6%; aspect-ratio: 1; margin: -1.8% 0 0 -1.8%; border-radius: 50%;
   background: radial-gradient(circle, #fff3c4 0%, #ffb347 32%, rgba(255, 90, 30, 0.65) 58%, rgba(255, 60, 20, 0) 72%);
   mix-blend-mode: screen; animation: moodEmber 1.4s ease-in-out infinite;
+  transform: scale(calc(1 + var(--burn) * 0.9));
 }
 @keyframes moodEmber { 0%, 100% { filter: brightness(1); } 40% { filter: brightness(0.75); } 70% { filter: brightness(1.25); } }
 .mood-smoke { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
 
-.mood-quote {
-  position: absolute; left: 50%; bottom: 8svh; translate: -50% 0; z-index: 5;
-  display: grid; justify-items: center; gap: 1.3vw;
-  width: min(66vw, 1040px);
+/* the words: dim until the ember reaches them */
+.mood-words {
+  position: absolute; left: var(--pad); right: var(--pad); top: 66%; z-index: 4;
+  display: grid; gap: 0.1em; justify-items: center; text-align: center;
+  font-family: var(--font-serif); font-size: clamp(30px, 4.6vw, 76px); line-height: 1.05; letter-spacing: -0.01em;
 }
-.mood-quote img { display: block; height: auto; filter: drop-shadow(0 2px 12px rgba(20, 10, 40, 0.5)); user-select: none; }
-.mood-q1 { width: 72%; }
-.mood-q2 { width: 100%; }
+.mood-words p:last-child { font-style: italic; }
+.mw { color: rgba(246, 240, 220, 0.14); transition: color 0.5s, text-shadow 0.5s; }
+.mw.on { color: var(--cream); }
+.mood-words p:last-child .mw.on { color: #ff8a5c; text-shadow: 0 0 28px rgba(255, 110, 50, 0.35); }
 
-/* stickers: slap on, then grab and throw */
-.stk {
-  position: absolute; z-index: 7; translate: 0 0;
-  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
-  transition: filter 0.2s;
-  filter: drop-shadow(0 6px 10px rgba(10, 6, 30, 0.35));
+/* the burn line */
+.mood-line {
+  position: absolute; left: var(--pad); right: var(--pad); bottom: 9svh; z-index: 4; height: 1px;
+  background: rgba(246, 240, 220, 0.22);
 }
-.stk.grab { cursor: grabbing; filter: drop-shadow(0 16px 22px rgba(10, 6, 30, 0.45)); }
-.st-tilt { display: block; transform: rotate(var(--r)); }
-.stk i {
-  display: grid; place-items: center; text-align: center; font-style: normal; opacity: 0;
-  font-family: var(--font-display); text-transform: uppercase; line-height: 0.95;
-  font-size: clamp(12px, 1.15vw, 18px);
-  transition: transform 0.2s;
+.ml-ash {
+  position: absolute; left: 0; top: 0; height: 1px; width: calc(var(--burn) * 100%);
+  background: repeating-linear-gradient(90deg, rgba(120, 110, 130, 0.7) 0 6px, transparent 6px 10px);
 }
-.stk.grab i { transform: scale(1.08); }
-.stk b { display: block; font-weight: 400; }
-/* each sticker has its own die-cut */
-.stk.round i { width: 6.4em; aspect-ratio: 1; border-radius: 50%; background: var(--coral); color: var(--cream); border: 0.22em solid var(--cream); font-size: clamp(13px, 1.3vw, 20px); }
-.stk.pill i { padding: 0.7em 1.3em; border-radius: 999px; background: var(--cream); color: var(--indigo); border: 0.18em solid var(--indigo); }
-.stk.burst i {
-  width: 6.8em; aspect-ratio: 1; background: var(--sun); color: var(--night);
-  clip-path: polygon(50% 0, 61% 18%, 82% 10%, 79% 32%, 100% 39%, 84% 54%, 96% 74%, 74% 75%, 68% 97%, 50% 84%, 32% 97%, 26% 75%, 4% 74%, 16% 54%, 0 39%, 21% 32%, 18% 10%, 39% 18%);
+.ml-ember {
+  position: absolute; top: 0; left: calc(var(--burn) * 100%); width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+  background: #fff1c4; box-shadow: 0 0 10px 3px rgba(255, 150, 50, 0.9), 0 0 30px 8px rgba(255, 80, 20, 0.45);
+  animation: moodEmber 0.9s ease-in-out infinite;
 }
-.stk.ticket i {
-  padding: 0.85em 1.4em; max-width: 9em; background: var(--indigo); color: var(--cream);
-  -webkit-mask: radial-gradient(circle 0.55em at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 0.55em at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
-          mask: radial-gradient(circle 0.55em at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 0.55em at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+.ml-ember::before { /* a little glow trailing behind */
+  content: ""; position: absolute; right: 50%; top: 50%; width: 80px; height: 2px; margin-top: -1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 120, 40, 0.8));
 }
-.stk.bubble i {
-  position: relative; padding: 0.55em 0.9em; background: #fff; color: var(--indigo); font-size: clamp(16px, 1.7vw, 26px);
-  border-radius: 0.25em; box-shadow: 0.18em 0.18em 0 var(--coral);
-}
-.stk.bubble i::after { content: ""; position: absolute; left: 0.6em; bottom: -0.5em; border: 0.3em solid transparent; border-top: 0.45em solid #fff; border-left: 0.3em solid #fff; }
-.stk.stamp i {
-  width: 6.2em; aspect-ratio: 1; border-radius: 50%; color: var(--cream);
-  border: 0.18em dashed var(--cream); background: rgba(13, 10, 22, 0.5); font-size: clamp(11px, 1.05vw, 16px);
-}
+.mood-stage.flare .ml-ember { box-shadow: 0 0 16px 6px rgba(255, 170, 60, 1), 0 0 70px 24px rgba(255, 90, 20, 0.6); }
 
 .mood-out { position: absolute; inset: 0; z-index: 9; background: #120e1f; opacity: 0; pointer-events: none; }
 
 @media (max-aspect-ratio: 5/4) {
-  .mood { height: 300vh; }
-  .mood-bust { top: 46%; height: min(52svh, 86vw * 1.302); }
-  .mood-big { top: 36%; font-size: 26vw; }
-  .mood-quote { width: 94vw; bottom: 11svh; gap: 2.4vw; }
-  .mood-kicker { top: 92px; }
-  .mood-kicker em { display: none; }
-  .tape { font-size: 13px; padding: 7px 0; }
-  .tape.a { top: 20%; }
-  .tape.b { bottom: 27%; }
-  .stk i { font-size: 11px; }
-  .stk.round i, .stk.burst i { font-size: 11px; }
-  .stk.bubble i { font-size: 15px; }
-  /* keep the right-hand stickers on screen */
-  .stk.pill { left: 64% !important; }
-  .stk.burst { left: 68% !important; }
+  .mood { height: 260vh; }
+  .mood-bust { top: 36%; height: min(40svh, 74vw * 1.302); }
+  .mood-words { top: 64%; font-size: clamp(26px, 8vw, 40px); }
+  .mood-kicker, .mood-count { top: 92px; }
+  .mood-line { bottom: 10svh; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hb-bubble-in { animation: none; }
-  .mood-ember { animation: none; }
+  .mood-ember, .ml-ember { animation: none; }
 }

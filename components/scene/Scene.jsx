@@ -467,9 +467,9 @@ function Director() {
     const narrow = viewport.aspect < 1.25;
     // squarer screens (5:4 to 16:10) push the logo further right, clear of David's bubble
     const compact = !narrow && viewport.aspect < 1.6;
-    const stageX = narrow ? 0 : ((compact ? 0.6 : 0.52) * viewport.width) / 2 / fit;
-    const stageY = narrow ? 1.35 / fit : ((compact ? 0.38 : -0.3) * viewport.height) / 2 / fit;
-    const stageScale = narrow ? 0.43 / fit : compact ? 0.4 : Math.min(0.6, 0.12 * viewport.aspect + 0.36);
+    const stageX = narrow ? 0 : ((compact ? 0.6 : 0.61) * viewport.width) / 2 / fit;
+    const stageY = narrow ? 1.35 / fit : ((compact ? 0.38 : 0.1) * viewport.height) / 2 / fit;
+    const stageScale = narrow ? 0.43 / fit : compact ? 0.4 : Math.min(0.52, 0.12 * viewport.aspect + 0.32);
     scroll.stage.set((stageX * fit) / 6.53, (stageY * fit) / 6.53);
     hero.current.visible = heroOut < 1;
     hero.current.position.y = heroOut * 7;

@@ -25,18 +25,18 @@ export default function SpeechBubble() {
       let x;
       let y;
       if (L.tall) {
-        bw = Math.min(0.44 * w, 220);
+        bw = Math.min(0.38 * w, 190);
         x = w - bw - 14;
-        y = L.top + 0.04 * L.bh;
+        y = L.top + 0.02 * L.bh;
       } else if (w / h < 1.6) {
         // squarer screens: the logo and words fill the upper right, so the bubble takes the lower right
         bw = 0.28 * w;
         x = w - bw - 0.05 * w;
         y = 0.75 * h;
       } else {
-        bw = 0.36 * L.bw;
-        x = L.left + 0.585 * L.bw;
-        y = L.top + 0.14 * L.bh;
+        bw = 0.27 * L.bw;
+        x = L.left + 0.575 * L.bw;
+        y = L.top + 0.13 * L.bh;
         // keep it on screen and clear of the header
         x = Math.min(x, w - bw - 16);
         y = Math.max(y, 96);
