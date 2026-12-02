@@ -391,41 +391,33 @@ main { position: relative; z-index: 1; }
 .sticky { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 
 /* ---------- hero ---------- */
-/* Hero: the 3D logo floats in the upper half; one headline, one line, two ways in. */
+/* Hero, after the brand poster: David bottom-left with his speech bubble, the 3D logo on the
+   right (drawn by the scene), halftone purple behind (also the scene), a few words, two ways in. */
+html.at-hero .logo3d { opacity: 0; pointer-events: none; }
+.logo3d { transition: opacity 0.5s; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .hero { position: relative; height: 100vh; height: 100svh; min-height: 520px; overflow: hidden; }
-.hero-inner {
-  height: 100%;
-  display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
-  padding: 0 var(--pad) clamp(18px, 3.5vh, 34px);
-  text-align: center;
-  pointer-events: none;
-}
-.hero-inner a { pointer-events: auto; }
-.hero-copy { display: flex; flex-direction: column; align-items: center; margin-bottom: clamp(18px, 4vh, 44px); }
 
-/* the headline in the logo's style: chunky, slanted, cream with a stepped violet drop */
-.hero-title {
-  display: flex; flex-direction: column; align-items: center;
-  font-size: clamp(30px, 4.4vw, 68px); line-height: 0.95;
-  transform: skewX(-8deg) rotate(-2deg);
+/* the words sit under the logo, on the right */
+.hero-inner { position: absolute; inset: 0; pointer-events: none; }
+.hero-inner a { pointer-events: auto; }
+.hero-copy {
+  position: absolute; left: 50%; right: var(--pad); top: 80%;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
 }
-.hero-title .line { display: block; white-space: nowrap; }
-.hero-title .ch > span {
-  color: var(--cream);
-  text-shadow:
-    0.015em 0.015em 0 #6a5bb4, 0.03em 0.03em 0 #5a4ca3, 0.045em 0.045em 0 #4b3f85,
-    0.06em 0.06em 0 #3c317a, 0.075em 0.075em 0 #2f2766, 0.1em 0.12em 0.2em rgba(5, 3, 12, 0.45);
+.hero-tag {
+  font-family: var(--font-body); font-weight: 500; text-transform: uppercase;
+  font-size: clamp(15px, 1.55vw, 26px); letter-spacing: 0.42em; margin-right: -0.42em;
+  color: var(--cream); white-space: nowrap;
 }
-.hero-title em { font-style: normal; }
-.hero-title em .ch > span { color: var(--coral); }
 .ch { display: inline-block; overflow: hidden; vertical-align: top; padding: 0.06em 0.12em 0.14em 0; margin-right: -0.12em; }
 .ch > span { display: inline-block; transform: translateY(115%); }
 .fade { opacity: 0; }
 
 .hero-sub {
-  margin-top: clamp(12px, 2vh, 20px);
-  font-size: 11.5px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase;
-  color: rgba(246, 240, 220, 0.72);
+  margin-top: clamp(10px, 1.6vh, 16px);
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase;
+  color: rgba(246, 240, 220, 0.62);
 }
 .hero-sub i { font-style: normal; color: var(--coral); margin: 0 0.6em; }
 
@@ -433,23 +425,23 @@ main { position: relative; z-index: 1; }
 /* square, cream, coral offset shadow: same family as the nav boxes */
 .hero-cta {
   display: inline-flex; align-items: center; gap: 12px;
-  padding: 12px 12px 12px 20px;
+  padding: 11px 11px 11px 18px;
   background: var(--cream); color: var(--night);
-  font-family: var(--font-display); font-size: 15px; text-transform: uppercase; letter-spacing: 0.01em; white-space: nowrap;
-  box-shadow: 6px 6px 0 var(--coral);
+  font-family: var(--font-display); font-size: 14px; text-transform: uppercase; letter-spacing: 0.01em; white-space: nowrap;
+  box-shadow: 5px 5px 0 var(--coral);
   transition: transform 0.25s cubic-bezier(.2, .9, .3, 1.4), box-shadow 0.25s;
 }
 .hero-cta i {
-  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
   background: var(--indigo); color: var(--cream); font-style: normal; font-family: var(--font-body); font-weight: 700;
   transition: transform 0.3s cubic-bezier(.2, .9, .3, 1.4);
 }
-.hero-cta:hover { transform: translate(-2px, -2px); box-shadow: 9px 9px 0 var(--coral); }
+.hero-cta:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--coral); }
 .hero-cta:hover i { transform: translateY(3px); }
 .hero-cta:focus-visible, .hero-link:focus-visible, .hero-scroll:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; }
 .hero-link {
   position: relative; padding: 6px 0;
-  font-family: var(--font-display); font-size: 14px; text-transform: uppercase; color: var(--cream);
+  font-family: var(--font-display); font-size: 13px; text-transform: uppercase; color: var(--cream);
 }
 .hero-link::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--coral);
@@ -457,8 +449,10 @@ main { position: relative; z-index: 1; }
 }
 .hero-link:hover::after { transform: scaleX(0); }
 
-/* a quiet scroll cue */
+/* a quiet scroll cue (phones and tall screens hide it; wide screens keep it in the right column) */
 .hero-scroll {
+  display: none !important;
+  position: absolute; left: 75%; bottom: clamp(14px, 3vh, 28px); translate: -50% 0;
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   font-size: 10px; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: rgba(246, 240, 220, 0.5);
 }
@@ -466,13 +460,28 @@ main { position: relative; z-index: 1; }
 .hero-scroll i::after { content: ""; position: absolute; left: 0; top: -40%; width: 100%; height: 40%; background: var(--coral); animation: scrollCue 1.8s cubic-bezier(.6, 0, .4, 1) infinite; }
 @keyframes scrollCue { to { top: 100%; } }
 
+/* squarer screens (5:4 to 16:10): the logo and words move further right, clear of the bubble */
+@media (min-aspect-ratio: 5/4) and (max-aspect-ratio: 8/5) {
+  .hero-copy { left: 68%; right: 0.5%; top: 45%; }
+  .hero-tag { font-size: clamp(13px, 1.5vw, 22px); letter-spacing: 0.34em; margin-right: -0.34em; }
+  .hero-sub { font-size: 9.5px; letter-spacing: 0.14em; }
+  .hero-actions { gap: 16px; }
+  .hero-scroll { left: 80%; }
+}
+/* tall screens: logo near the top (the scene), words under it, David along the bottom */
+@media (max-aspect-ratio: 5/4) {
+  .hero-copy { left: var(--pad); right: var(--pad); top: 44%; }
+  .hero-tag { font-size: clamp(14px, 4.4vw, 24px); letter-spacing: 0.34em; margin-right: -0.34em; }
+  .hero-scroll { display: none; }
+}
 @media (max-width: 600px) {
-  .hero-title { font-size: clamp(22px, 7.1vw, 38px); }
-  .hero-sub { font-size: 9.5px; letter-spacing: 0.12em; max-width: 30ch; line-height: 1.9; }
+  .hero-sub { font-size: 9.5px; letter-spacing: 0.14em; }
   .hero-sub i { margin: 0 0.35em; }
-  .hero-actions { gap: 18px; }
-  .hero-cta { font-size: 13px; padding: 10px 10px 10px 16px; }
+  .hero-actions { gap: 18px; margin-top: 16px; }
+  .hero-cta { font-size: 12.5px; padding: 9px 9px 9px 14px; }
   .hero-link { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
 }
 
 
@@ -1197,4 +1206,137 @@ main { position: relative; z-index: 1; }
   .chapter { bottom: 8vh; max-width: 46vw; }
   .desk-rail { flex-wrap: nowrap; bottom: 10px; }
   .desk-rail button span { display: none; }
+}
+
+/* ================================================================== */
+/* The mood: between the hero and the paper box                        */
+/* ================================================================== */
+.mood { position: relative; height: 360vh; background: #120e1f; }
+.mood-stage { isolation: isolate; }
+.mood-bg { position: absolute; inset: 0; background: #4a3e87 url("/hero/halftone-purple.webp") center / cover no-repeat; }
+.mood-coral {
+  position: absolute; inset: 0;
+  background: #ff4d4d url("/hero/halftone-coral.webp") center / cover no-repeat;
+  clip-path: circle(var(--r, 0%) at var(--ex, 30%) var(--ey, 55%));
+}
+
+/* the giant word behind the bust: chunky, cream, stepped violet shadow like the logo */
+.mood-big {
+  position: absolute; left: 50%; top: 40%; z-index: 1; translate: -50% -50%;
+  display: flex; white-space: nowrap;
+  font-family: var(--font-display); font-size: clamp(90px, 17vw, 300px); line-height: 0.8; text-transform: uppercase;
+  color: var(--cream); pointer-events: none;
+}
+.mood-big span {
+  display: inline-block;
+  text-shadow: 0.02em 0.02em 0 #6a5bb4, 0.04em 0.04em 0 #4b3f85, 0.06em 0.06em 0 #2f2766, 0.08em 0.1em 0.18em rgba(10, 6, 30, 0.35);
+}
+.mood-big.one span, .mood-big.two span { opacity: 0; }
+
+/* caution-tape bands crossing the screen */
+.tape {
+  position: absolute; left: -10vw; right: -10vw; z-index: 4; overflow: hidden;
+  padding: 10px 0; pointer-events: none;
+  font-family: var(--font-display); font-size: clamp(14px, 1.5vw, 22px); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(10, 6, 30, 0.35);
+}
+.tape.a { top: 15%; rotate: -5deg; background: var(--cream); color: var(--indigo); }
+.tape.b { bottom: 30%; rotate: 4deg; background: var(--coral); color: var(--cream); }
+.tape-run { display: inline-block; }
+
+.mood-kicker {
+  position: absolute; left: var(--pad); top: 104px; z-index: 6;
+  display: flex; align-items: center; gap: 12px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(246, 240, 220, 0.85);
+}
+.mood-kicker span { color: var(--sun); }
+.mood-kicker em { font-style: normal; letter-spacing: 0.12em; opacity: 0.7; text-transform: none; }
+
+.mood-bust {
+  --g: 0;
+  position: absolute; left: 50%; top: 47%; z-index: 2;
+  height: min(66svh, 102vw * 1.302); aspect-ratio: 546 / 711;
+  filter:
+    drop-shadow(calc(var(--g) * 7px) 0 0 rgba(255, 30, 90, 0.75))
+    drop-shadow(calc(var(--g) * -7px) 0 0 rgba(0, 230, 255, 0.65))
+    drop-shadow(0 30px 50px rgba(15, 8, 40, 0.35));
+}
+.mood-bust img { display: block; width: 100%; height: 100%; user-select: none; }
+.mood-ember {
+  position: absolute; width: 5%; aspect-ratio: 1; margin: -2.5% 0 0 -2.5%; border-radius: 50%;
+  background: radial-gradient(circle, #fff3c4 0%, #ffb347 32%, rgba(255, 90, 30, 0.65) 58%, rgba(255, 60, 20, 0) 72%);
+  mix-blend-mode: screen; animation: moodEmber 1.4s ease-in-out infinite;
+}
+@keyframes moodEmber { 0%, 100% { filter: brightness(1); } 40% { filter: brightness(0.75); } 70% { filter: brightness(1.25); } }
+.mood-smoke { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+
+.mood-quote {
+  position: absolute; left: 50%; bottom: 8svh; translate: -50% 0; z-index: 5;
+  display: grid; justify-items: center; gap: 1.3vw;
+  width: min(66vw, 1040px);
+}
+.mood-quote img { display: block; height: auto; filter: drop-shadow(0 2px 12px rgba(20, 10, 40, 0.5)); user-select: none; }
+.mood-q1 { width: 72%; }
+.mood-q2 { width: 100%; }
+
+/* stickers: slap on, then grab and throw */
+.stk {
+  position: absolute; z-index: 7; translate: 0 0;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: filter 0.2s;
+  filter: drop-shadow(0 6px 10px rgba(10, 6, 30, 0.35));
+}
+.stk.grab { cursor: grabbing; filter: drop-shadow(0 16px 22px rgba(10, 6, 30, 0.45)); }
+.st-tilt { display: block; transform: rotate(var(--r)); }
+.stk i {
+  display: grid; place-items: center; text-align: center; font-style: normal; opacity: 0;
+  font-family: var(--font-display); text-transform: uppercase; line-height: 0.95;
+  font-size: clamp(12px, 1.15vw, 18px);
+  transition: transform 0.2s;
+}
+.stk.grab i { transform: scale(1.08); }
+.stk b { display: block; font-weight: 400; }
+/* each sticker has its own die-cut */
+.stk.round i { width: 6.4em; aspect-ratio: 1; border-radius: 50%; background: var(--coral); color: var(--cream); border: 0.22em solid var(--cream); font-size: clamp(13px, 1.3vw, 20px); }
+.stk.pill i { padding: 0.7em 1.3em; border-radius: 999px; background: var(--cream); color: var(--indigo); border: 0.18em solid var(--indigo); }
+.stk.burst i {
+  width: 6.8em; aspect-ratio: 1; background: var(--sun); color: var(--night);
+  clip-path: polygon(50% 0, 61% 18%, 82% 10%, 79% 32%, 100% 39%, 84% 54%, 96% 74%, 74% 75%, 68% 97%, 50% 84%, 32% 97%, 26% 75%, 4% 74%, 16% 54%, 0 39%, 21% 32%, 18% 10%, 39% 18%);
+}
+.stk.ticket i {
+  padding: 0.85em 1.4em; max-width: 9em; background: var(--indigo); color: var(--cream);
+  -webkit-mask: radial-gradient(circle 0.55em at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 0.55em at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+          mask: radial-gradient(circle 0.55em at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 0.55em at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat;
+}
+.stk.bubble i {
+  position: relative; padding: 0.55em 0.9em; background: #fff; color: var(--indigo); font-size: clamp(16px, 1.7vw, 26px);
+  border-radius: 0.25em; box-shadow: 0.18em 0.18em 0 var(--coral);
+}
+.stk.bubble i::after { content: ""; position: absolute; left: 0.6em; bottom: -0.5em; border: 0.3em solid transparent; border-top: 0.45em solid #fff; border-left: 0.3em solid #fff; }
+.stk.stamp i {
+  width: 6.2em; aspect-ratio: 1; border-radius: 50%; color: var(--cream);
+  border: 0.18em dashed var(--cream); background: rgba(13, 10, 22, 0.5); font-size: clamp(11px, 1.05vw, 16px);
+}
+
+.mood-out { position: absolute; inset: 0; z-index: 9; background: #120e1f; opacity: 0; pointer-events: none; }
+
+@media (max-aspect-ratio: 5/4) {
+  .mood { height: 300vh; }
+  .mood-bust { top: 46%; height: min(52svh, 86vw * 1.302); }
+  .mood-big { top: 36%; font-size: 26vw; }
+  .mood-quote { width: 94vw; bottom: 11svh; gap: 2.4vw; }
+  .mood-kicker { top: 92px; }
+  .mood-kicker em { display: none; }
+  .tape { font-size: 13px; padding: 7px 0; }
+  .tape.a { top: 20%; }
+  .tape.b { bottom: 27%; }
+  .stk i { font-size: 11px; }
+  .stk.round i, .stk.burst i { font-size: 11px; }
+  .stk.bubble i { font-size: 15px; }
+  /* keep the right-hand stickers on screen */
+  .stk.pill { left: 64% !important; }
+  .stk.burst { left: 68% !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mood-ember { animation: none; }
 }

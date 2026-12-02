@@ -51,21 +51,19 @@ export const bgFrag = /* glsl */ `
     vec3 col = mix(uDeep, uMid, smoothstep(0.15, 0.85, f));
     col = mix(col, uHot, smoothstep(0.62, 1.05, f + length(q) * 0.28) * 0.75);
 
-    // hero: a slow vortex of smoke wrapping round a soft glow behind the logo stage
+    // hero: the poster look. Flat brand purple with halftone dots on a tilted grid,
+    // big along a slow sweeping band and tiny elsewhere, and a soft glow behind the logo.
+    vec2 hg = rot(-0.32) * p * 30.0;
+    vec2 cell = fract(hg) - 0.5;
+    vec2 cp = rot(0.32) * ((floor(hg) + 0.5) / 30.0);
+    float band = 0.5 + 0.5 * sin(cp.x * 3.4 - cp.y * 1.8 + uTime * 0.18);
+    band *= smoothstep(1.25, 0.15, length(cp - vec2(-0.2, 0.05)));
+    float rad = mix(0.05, 0.37, band);
+    float dotm = smoothstep(rad + 0.035, rad - 0.035, length(cell));
+    col = mix(col, col * 0.74, dotm * uHero);
     vec2 hp = p - uCenter;
-    float hr = length(hp);
-    vec2 sp = rot(1.1 / (hr + 0.35) + uTime * 0.09) * hp;
-    float arms = fbm(sp * 2.6 + q * 1.5);
-    float vortex = smoothstep(0.42, 0.9, arms) * smoothstep(1.0, 0.08, hr);
-    col += mix(uMid * 1.3, uHot, arms * 0.5) * vortex * 0.16 * uHero;
-
-    float ang = atan(hp.y, hp.x);
-    float rays = fbm(vec2(cos(ang), sin(ang)) * 2.4 + vec2(uTime * 0.05, hr * 0.6));
-    rays = pow(rays, 3.0) * smoothstep(1.0, 0.12, hr);
-    col += vec3(0.75, 0.62, 1.0) * rays * 0.2 * uHero;
-
-    float core = exp(-hr * hr * 4.2) * (0.85 + 0.15 * sin(uTime * 0.8));
-    col += (vec3(0.42, 0.3, 0.95) * 0.5 + vec3(1.0, 0.8, 0.3) * 0.08) * core * uHero;
+    float core = exp(-dot(hp, hp) * 5.0);
+    col += vec3(0.42, 0.32, 0.95) * core * 0.16 * uHero;
 
     // ember glow following the pointer
     float glow = smoothstep(0.75, 0.0, length(p - uMouse * vec2(uAspect, 1.0) * 0.5));
@@ -77,7 +75,8 @@ export const bgFrag = /* glsl */ `
     col += dots * 0.035 * smoothstep(0.3, 0.9, f);
 
     // vignette + grain
-    col *= 1.0 - 0.55 * smoothstep(0.35, 1.05, r);
+    // (the hero is a flat poster: barely any vignette there)
+    col *= 1.0 - 0.55 * (1.0 - 0.8 * uHero) * smoothstep(0.35, 1.05, r);
     col += (hash(vUv * 900.0 + uTime) - 0.5) * 0.035;
 
     gl_FragColor = vec4(col, 1.0);

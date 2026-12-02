@@ -13,6 +13,7 @@ import Gate from "./Gate";
 import { PackBuy, OrderSheet, useBagCount } from "./Order";
 import PaperMenu from "./PaperMenu";
 import Footer from "./Footer";
+import Mood from "./Mood";
 import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
 
@@ -115,6 +116,8 @@ export default function Site() {
       deskState.pointer.y = e.clientY;
       // the header logo turns to face the pointer
       const logo = document.querySelector(".logo3d-inner");
+      document.documentElement.style.setProperty("--px", scroll.mouse.x.toFixed(3));
+      document.documentElement.style.setProperty("--py", scroll.mouse.y.toFixed(3));
       if (logo) {
         logo.style.setProperty("--mx", scroll.mouse.x.toFixed(3));
         logo.style.setProperty("--my", scroll.mouse.y.toFixed(3));
@@ -130,6 +133,18 @@ export default function Site() {
         ease: "none",
         scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom 35%", scrub: true },
       });
+      ScrollTrigger.create({
+        trigger: ".hero",
+        start: "top top",
+        end: "bottom top",
+        onUpdate: (self) => {
+          scroll.heroLeave = self.progress;
+          // the hero already has the big logo: the small header logo waits until the hero has gone
+          document.documentElement.classList.toggle("at-hero", self.progress < 0.7);
+        },
+        onRefresh: (self) => document.documentElement.classList.toggle("at-hero", self.progress < 0.7),
+      });
+
 
       // story chapters
       const chapters = gsap.utils.toArray(".chapter");
@@ -277,7 +292,7 @@ export default function Site() {
     if (gate !== "done") return;
     const tl = gsap.timeline({ onComplete: () => lenisRef.current?.start() });
     tl.to(scroll, { intro: 1, duration: 1.8, ease: "power3.out" }, 0);
-    tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.035, ease: "power4.out" })
+    tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.035, ease: "power4.out" }, 0.5)
       .fromTo(".hero .fade", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, stagger: 0.08, ease: "power3.out" }, "-=0.6")
       .fromTo(".nav", { y: 0, yPercent: -120 }, { y: 0, yPercent: 0, duration: 0.8, ease: "power3.out" }, "-=0.9");
     return () => tl.kill();
@@ -365,29 +380,32 @@ export default function Site() {
 
       <main>
         {/* ---------- Hero ---------- */}
-        {/* Hero: one object, one line, one button. The 3D logo is the whole show. */}
+        {/* Hero, after the brand poster: David on the left with his speech bubble, the 3D logo
+            on the right (drawn by the scene), the halftone purple behind, a few words, two ways in. */}
         <section className="hero" id="top">
+          <h1 className="sr-only">Toasted: rolling papers with a whole personality</h1>
+          {/* David and his speech bubble are 3D, drawn by the scene (components/scene/David.jsx) */}
           <div className="hero-inner">
             <div className="hero-copy">
-              <h1 className="hero-title" aria-label="Papers with a whole personality.">
-                <span className="line"><Letters text="Papers with a" /></span>
-                <span className="line"><Letters text="whole " /><em><Letters text="personality." /></em></span>
-              </h1>
-              <p className="hero-sub fade">Rolling papers &amp; trays <i>✦</i> ultra thin <i>✦</i> chemical free</p>
+              <p className="hero-tag"><Letters text="Rolling papers!" /></p>
+              <p className="hero-sub fade">Ultra thin <i>✦</i> chemical free <i>✦</i> rolled in India</p>
               <div className="hero-actions fade">
-                <a className="hero-cta" href="#story" onClick={jump("#story")}>
+                <a className="hero-cta" href="#mood" onClick={jump("#mood")}>
                   <span>Start the ritual</span>
                   <i aria-hidden="true">↓</i>
                 </a>
                 <a className="hero-link" href="#drop" onClick={jump("#drop")}>Shop the drop</a>
               </div>
             </div>
-            <a className="hero-scroll fade" href="#story" onClick={jump("#story")} aria-label="Scroll down">
+            <a className="hero-scroll fade" href="#mood" onClick={jump("#mood")} aria-label="Scroll down">
               <span>Scroll</span>
               <i aria-hidden="true" />
             </a>
           </div>
         </section>
+
+        {/* ---------- The mood: between the hero and the paper box ---------- */}
+        <Mood />
 
         {/* ---------- Scroll story ---------- */}
         <section className="story" id="story">

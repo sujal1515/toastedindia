@@ -11,6 +11,7 @@ import { LOW } from "@/lib/device";
 import { DeskRoom, roomCamera } from "./Desk";
 import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
+import { David } from "./David";
 import {
   bgVert, bgFrag, paperVert, paperFrag, smokeVert, smokeFrag, logoVert, logoFrag, veilVert, veilFrag,
 } from "./shaders";
@@ -76,7 +77,12 @@ function Background() {
   const { size } = useThree();
   const palette = useMemo(
     () => ({
-      hero: [new THREE.Color("#17112f"), new THREE.Color("#3a2f78"), new THREE.Color("#7a3a8c")],
+      // the poster purple, given as raw values: this shader writes its colours straight to the screen
+      hero: [
+        new THREE.Color().setRGB(0.262, 0.215, 0.52, THREE.LinearSRGBColorSpace),
+        new THREE.Color().setRGB(0.29, 0.243, 0.545, THREE.LinearSRGBColorSpace),
+        new THREE.Color().setRGB(0.33, 0.275, 0.61, THREE.LinearSRGBColorSpace),
+      ],
       story: [new THREE.Color("#120e1f"), new THREE.Color(C.indigo), new THREE.Color("#ff5a3c")],
       dive: [new THREE.Color("#07050d"), new THREE.Color("#2a2147"), new THREE.Color(C.coral)],
     }),
@@ -102,13 +108,14 @@ function Background() {
     u.uTime.value = state.clock.elapsedTime;
     u.uAspect.value = size.width / size.height;
     u.uMouse.value.lerp(scroll.mouse, 0.05);
-    const a = ease(seg(scroll.story, 0, 0.4));
+    // the dark story palette takes over once the hero has gone (the mood section sits in between)
+    const a = Math.max(ease(seg(scroll.story, 0, 0.4)), ease(seg(scroll.heroLeave, 0.5, 1)));
     const b = ease(seg(scroll.dive, 0, 0.12));
     ["uDeep", "uMid", "uHot"].forEach((k, i) => {
       u[k].value.copy(palette.hero[i]).lerp(palette.story[i], a).lerp(palette.dive[i], b);
     });
     u.uWarp.value = b;
-    u.uHero.value = 1 - ease(seg(scroll.story, 0, 0.16));
+    u.uHero.value = 1 - Math.max(ease(seg(scroll.story, 0, 0.16)), ease(scroll.heroLeave));
     u.uCenter.value.lerp(scroll.stage, 0.08);
   });
 
@@ -423,12 +430,16 @@ function Director() {
     rig.current.scale.setScalar(fit);
 
     /* --- hero: logo, leaves and rings leave as the story starts --- */
-    const heroOut = ease(seg(s, 0, 0.08));
-    // the logo sits centred in the upper half; the copy is centred underneath it
+    // the logo leaves as the hero scrolls away (and is long gone by the time the story starts)
+    const heroOut = Math.max(ease(seg(s, 0, 0.08)), ease(seg(scroll.heroLeave, 0.1, 0.8)));
+    // wide screens: the logo sits right of centre, below David's speech bubble, like the poster;
+    // tall screens: centred near the top, with the copy under it and David at the bottom
     const narrow = viewport.aspect < 1.25;
-    const stageX = 0;
-    const stageY = narrow ? 1.35 / fit : 1.2;
-    const stageScale = narrow ? 0.43 / fit : Math.min(0.78, 0.2 * viewport.aspect + 0.42);
+    // squarer screens (5:4 to 16:10) push the logo further right, clear of David's bubble
+    const compact = !narrow && viewport.aspect < 1.6;
+    const stageX = narrow ? 0 : ((compact ? 0.6 : 0.4) * viewport.width) / 2 / fit;
+    const stageY = narrow ? 1.35 / fit : ((compact ? 0.38 : -0.3) * viewport.height) / 2 / fit;
+    const stageScale = narrow ? 0.43 / fit : compact ? 0.4 : Math.min(0.6, 0.12 * viewport.aspect + 0.36);
     scroll.stage.set((stageX * fit) / 6.53, (stageY * fit) / 6.53);
     hero.current.visible = heroOut < 1;
     hero.current.position.y = heroOut * 7;
@@ -675,6 +686,9 @@ export default function Scene() {
       <StoryLights />
       <Background />
       <Director />
+      <Suspense fallback={null}>
+        <David />
+      </Suspense>
       <DeskRoom />
       <SmokeVeil />
       <ReadySignal />
