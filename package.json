@@ -9,6 +9,9 @@
     "crop": "node scripts/crop.mjs"
   },
   "dependencies": {
+    "@fontsource/bowlby-one": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
     "@react-three/drei": "^10.0.0",
     "@react-three/fiber": "^9.0.0",
     "@react-three/postprocessing": "^3.2.2",

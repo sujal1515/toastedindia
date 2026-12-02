@@ -11,6 +11,7 @@ import { LOW } from "@/lib/device";
 import { DeskRoom, roomCamera } from "./Desk";
 import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
+import { HeroDavid } from "./HeroDavid";
 import {
   bgVert, bgFrag, paperVert, paperFrag, smokeVert, smokeFrag, logoVert, logoFrag, veilVert, veilFrag,
 } from "./shaders";
@@ -466,7 +467,7 @@ function Director() {
     const narrow = viewport.aspect < 1.25;
     // squarer screens (5:4 to 16:10) push the logo further right, clear of David's bubble
     const compact = !narrow && viewport.aspect < 1.6;
-    const stageX = narrow ? 0 : ((compact ? 0.6 : 0.4) * viewport.width) / 2 / fit;
+    const stageX = narrow ? 0 : ((compact ? 0.6 : 0.52) * viewport.width) / 2 / fit;
     const stageY = narrow ? 1.35 / fit : ((compact ? 0.38 : -0.3) * viewport.height) / 2 / fit;
     const stageScale = narrow ? 0.43 / fit : compact ? 0.4 : Math.min(0.6, 0.12 * viewport.aspect + 0.36);
     scroll.stage.set((stageX * fit) / 6.53, (stageY * fit) / 6.53);
@@ -715,6 +716,9 @@ export default function Scene() {
       <StoryLights />
       <Background />
       <Director />
+      <Suspense fallback={null}>
+        <HeroDavid />
+      </Suspense>
       <DeskRoom />
       <SmokeVeil />
       <ReadySignal />

@@ -398,43 +398,35 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .hero { position: relative; height: 100vh; height: 100svh; min-height: 520px; overflow: hidden; }
 
-/* David: bottom-left like the poster, his bubble beside him, eyes smouldering */
-.hero-art { position: absolute; inset: 0; pointer-events: none; }
-.hero-bust {
-  position: absolute; left: clamp(-70px, -3vw, 0px); bottom: 0;
-  height: min(94svh, 57vw); aspect-ratio: 2565 / 1728;
-  opacity: 0;
+/* David himself is drawn by the scene; his speech bubble is HTML so its curse can scramble */
+.hb-bubble {
+  position: absolute; z-index: 2; width: var(--bw, 300px);
+  transform-origin: 6% 92%; transform: scale(0); pointer-events: none;
 }
-.hb-par {
-  position: absolute; inset: 0;
-  translate: calc(var(--px, 0) * -14px) calc(var(--py, 0) * 8px);
-  transition: translate 0.8s cubic-bezier(.2, .8, .2, 1);
+.hb-bubble-in {
+  position: relative; display: grid; place-items: center; aspect-ratio: 2.25;
+  background: #fff; border-radius: calc(var(--bw, 300px) * 0.022);
+  box-shadow: 0 calc(var(--bw, 300px) * 0.03) 0 var(--coral), 0 22px 44px rgba(16, 8, 44, 0.35);
+  animation: heroBob 4.2s ease-in-out infinite;
 }
-.hb-david {
-  position: absolute; left: 0; bottom: 0; width: 100%; height: auto;
-  filter: drop-shadow(0 30px 44px rgba(16, 8, 44, 0.45)) drop-shadow(0 0 1px rgba(255, 255, 255, 0.4));
-  animation: heroBreathe 7s ease-in-out infinite; transform-origin: 35% 100%;
-  user-select: none;
+.hb-bubble-in::before { /* the tail, pointing back at David */
+  content: ""; position: absolute; left: 3%; bottom: calc(var(--bw, 300px) * -0.095);
+  border-style: solid; border-color: #fff transparent transparent #fff;
+  border-width: calc(var(--bw, 300px) * 0.1) calc(var(--bw, 300px) * 0.08) 0 calc(var(--bw, 300px) * 0.035);
+  filter: drop-shadow(-2px 3px 0 var(--coral));
 }
-.hb-bubble { position: absolute; left: 57.5%; top: 12.96%; width: 42.5%; transform-origin: 3% 82%; transform: scale(0); }
-.hb-bubble img { display: block; width: 100%; animation: heroBob 4.2s ease-in-out infinite; user-select: none; filter: drop-shadow(0 14px 22px rgba(16, 8, 44, 0.3)); }
-.hb-eye {
-  position: absolute; width: 6.2%; aspect-ratio: 1.7; translate: -50% -50%; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255, 70, 60, 0.8), rgba(255, 60, 60, 0.25) 55%, rgba(255, 60, 60, 0));
-  mix-blend-mode: screen; opacity: 0;
+.hb-bubble-in span {
+  font-family: var(--font-display); font-size: calc(var(--bw, 300px) * 0.2); line-height: 1; letter-spacing: 0.06em;
+  color: var(--violet); text-shadow: 0.035em 0.035em 0 var(--coral);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.hb-eye::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: heroEyes 3.4s ease-in-out infinite; }
-.hb-eye.l { left: 23.1%; top: 43.3%; }
-.hb-eye.r { left: 39.8%; top: 44.6%; }
-@keyframes heroBob { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(4px, -7px) rotate(-1.2deg); } }
-@keyframes heroEyes { 0%, 100% { opacity: 0.35; transform: scale(1); } 50% { opacity: 1; transform: scale(1.25); } }
-@keyframes heroBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012) translateY(-0.4%); } }
+@keyframes heroBob { 0%, 100% { transform: translate(0, 0) rotate(-2deg); } 50% { transform: translate(4px, -7px) rotate(-3.2deg); } }
 
 /* the words sit under the logo, on the right */
 .hero-inner { position: absolute; inset: 0; pointer-events: none; }
 .hero-inner a { pointer-events: auto; }
 .hero-copy {
-  position: absolute; left: 50%; right: var(--pad); top: 80%;
+  position: absolute; left: 58%; right: var(--pad); top: 80%;
   display: flex; flex-direction: column; align-items: center; text-align: center;
 }
 .hero-tag {
@@ -494,7 +486,6 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 
 /* squarer screens (5:4 to 16:10): the logo and words move further right, clear of the bubble */
 @media (min-aspect-ratio: 5/4) and (max-aspect-ratio: 8/5) {
-  .hero-bust { left: -6vw; height: min(94svh, 48vw); }
   .hero-copy { left: 68%; right: 0.5%; top: 45%; }
   .hero-tag { font-size: clamp(13px, 1.5vw, 22px); letter-spacing: 0.34em; margin-right: -0.34em; }
   .hero-sub { font-size: 9.5px; letter-spacing: 0.14em; }
@@ -503,9 +494,6 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 }
 /* tall screens: logo near the top (the scene), words under it, David along the bottom */
 @media (max-aspect-ratio: 5/4) {
-  .hero-bust { left: -20vw; height: auto; width: min(125vw, 66svh * 1.484); }
-  /* the bubble a touch smaller, kept inside the right edge */
-  .hb-bubble { left: auto; right: 7.5%; width: 34%; }
   .hero-copy { left: var(--pad); right: var(--pad); top: 44%; }
   .hero-tag { font-size: clamp(14px, 4.4vw, 24px); letter-spacing: 0.34em; margin-right: -0.34em; }
   .hero-scroll { display: none; }
@@ -1374,6 +1362,6 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
   .stk.burst { left: 68% !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hb-bubble img, .hb-eye::after, .hb-david { animation: none; }
+  .hb-bubble-in { animation: none; }
   .mood-ember { animation: none; }
 }
