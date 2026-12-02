@@ -11,7 +11,6 @@ import { LOW } from "@/lib/device";
 import { DeskRoom, roomCamera } from "./Desk";
 import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
-import { David } from "./David";
 import {
   bgVert, bgFrag, paperVert, paperFrag, smokeVert, smokeFrag, logoVert, logoFrag, veilVert, veilFrag,
 } from "./shaders";
@@ -99,9 +98,24 @@ function Background() {
       uDeep: { value: new THREE.Color() },
       uMid: { value: new THREE.Color() },
       uHot: { value: new THREE.Color() },
+      uDark: { value: null },
+      uLight: { value: null },
+      uImgAspect: { value: 16 / 9 },
+      uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector3(0, 0, -1)) },
     }),
     []
   );
+  // the two halftone purples, read as raw colours (this shader writes straight to the screen)
+  useMemo(() => {
+    const loader = new THREE.TextureLoader();
+    [["uDark", "/hero/smoke-dark.webp"], ["uLight", "/hero/smoke-light.webp"]].forEach(([k, url]) => {
+      const t = loader.load(url);
+      t.colorSpace = THREE.NoColorSpace;
+      uniforms[k].value = t;
+    });
+  }, [uniforms]);
+  // the pointer's smoke trail: a new puff every time it has moved far enough
+  const trail = useMemo(() => ({ pts: [], last: null }), []);
 
   useFrame((state) => {
     const u = uniforms;
@@ -117,6 +131,21 @@ function Background() {
     u.uWarp.value = b;
     u.uHero.value = 1 - Math.max(ease(seg(scroll.story, 0, 0.16)), ease(scroll.heroLeave));
     u.uCenter.value.lerp(scroll.stage, 0.08);
+
+    const now = state.clock.elapsedTime;
+    const mx = scroll.mouse.x * 0.5 * u.uAspect.value;
+    const my = scroll.mouse.y * 0.5;
+    const lp = trail.last;
+    if (!lp || Math.hypot(mx - lp.x, my - lp.y) > 0.035) {
+      trail.last = { x: mx, y: my };
+      if (lp) trail.pts.push({ x: mx, y: my, t: now });
+      if (trail.pts.length > 10) trail.pts.shift();
+    }
+    u.uTrail.value.forEach((v, i) => {
+      const pt = trail.pts[i];
+      if (pt) v.set(pt.x, pt.y, now - pt.t);
+      else v.set(0, 0, -1);
+    });
   });
 
   // Built by hand so the material keeps these exact uniform objects
@@ -686,9 +715,6 @@ export default function Scene() {
       <StoryLights />
       <Background />
       <Director />
-      <Suspense fallback={null}>
-        <David />
-      </Suspense>
       <DeskRoom />
       <SmokeVeil />
       <ReadySignal />

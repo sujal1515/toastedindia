@@ -35,6 +35,10 @@ export const bgFrag = /* glsl */ `
   uniform vec3 uDeep;
   uniform vec3 uMid;
   uniform vec3 uHot;
+  uniform sampler2D uDark;   // halftone purple, dark dots: the room
+  uniform sampler2D uLight;  // halftone purple, light dots: what smoke looks like
+  uniform float uImgAspect;
+  uniform vec3 uTrail[10];   // pointer smoke: x, y (in p units) and age in seconds
   ${noise}
   mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
   void main(){
@@ -51,19 +55,38 @@ export const bgFrag = /* glsl */ `
     vec3 col = mix(uDeep, uMid, smoothstep(0.15, 0.85, f));
     col = mix(col, uHot, smoothstep(0.62, 1.05, f + length(q) * 0.28) * 0.75);
 
-    // hero: the poster look. Flat brand purple with halftone dots on a tilted grid,
-    // big along a slow sweeping band and tiny elsewhere, and a soft glow behind the logo.
-    vec2 hg = rot(-0.32) * p * 30.0;
-    vec2 cell = fract(hg) - 0.5;
-    vec2 cp = rot(0.32) * ((floor(hg) + 0.5) / 30.0);
-    float band = 0.5 + 0.5 * sin(cp.x * 3.4 - cp.y * 1.8 + uTime * 0.18);
-    band *= smoothstep(1.25, 0.15, length(cp - vec2(-0.2, 0.05)));
-    float rad = mix(0.05, 0.37, band);
-    float dotm = smoothstep(rad + 0.035, rad - 0.035, length(cell));
-    col = mix(col, col * 0.74, dotm * uHero);
+    // hero: smoke made of halftone. The dark-dot purple is the room; wherever there is
+    // smoke the light-dot purple shows through, so smoke reads as drifting clouds of dots.
+    // Slow plumes rise from the bottom, and the pointer (or a finger) leaves puffs that
+    // swell, rise and fade.
+    vec2 iuv = vUv - 0.5;
+    float ia = uAspect / uImgAspect;
+    iuv *= ia > 1.0 ? vec2(1.0, 1.0 / ia) : vec2(ia, 1.0);
+    iuv = iuv * 0.97 + 0.5 + uMouse * vec2(-0.006, 0.004);
+    vec3 roomDark = texture2D(uDark, iuv).rgb;
+    vec3 roomLight = texture2D(uLight, iuv).rgb;
+    vec2 sp = p * vec2(1.5, 1.0) + vec2(0.0, -uTime * 0.045);
+    float plume = fbm(sp * 1.7 + vec2(fbm(sp * 2.1 + uTime * 0.035) * 1.9, 0.0));
+    float amb = smoothstep(0.46, 0.84, plume) * (0.4 + 0.6 * smoothstep(0.55, -0.55, p.y));
+    float trail = 0.0;
+    for (int i = 0; i < 10; i++) {
+      vec3 tp = uTrail[i];
+      if (tp.z < 0.0 || tp.z > 3.2) continue;
+      float age = tp.z;
+      vec2 c = tp.xy + vec2(sin(age * 1.4 + float(i)) * 0.035, age * 0.075);
+      float rr = 0.045 + age * 0.085;
+      vec2 d = p - c;
+      float n = fbm(d * 7.0 + vec2(float(i) * 3.1, -uTime * 0.25));
+      trail += exp(-dot(d, d) / (rr * rr)) * (1.0 - age / 3.2) * (0.75 + 1.1 * n);
+    }
+    float smoke = clamp(amb * 0.9 + trail, 0.0, 1.0);
+    vec3 heroCol = mix(roomDark, roomLight, smoothstep(0.12, 0.68, smoke));
+    // a soft haze over the dots, thickest in the densest smoke, with fine wisps through it
+    float wisp = fbm(vec2(p.x * 3.0 + uTime * 0.05, p.y * 9.0 - uTime * 0.12) + plume);
+    heroCol += vec3(0.86, 0.82, 1.0) * (smoothstep(0.25, 1.0, smoke) * 0.13 + smoothstep(0.62, 0.9, wisp) * smoke * 0.1);
     vec2 hp = p - uCenter;
-    float core = exp(-dot(hp, hp) * 5.0);
-    col += vec3(0.42, 0.32, 0.95) * core * 0.16 * uHero;
+    heroCol += vec3(0.42, 0.32, 0.95) * exp(-dot(hp, hp) * 5.0) * 0.1;
+    col = mix(col, heroCol, uHero);
 
     // ember glow following the pointer
     float glow = smoothstep(0.75, 0.0, length(p - uMouse * vec2(uAspect, 1.0) * 0.5));

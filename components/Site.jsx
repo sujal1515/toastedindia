@@ -133,6 +133,11 @@ export default function Site() {
         ease: "none",
         scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom 35%", scrub: true },
       });
+      gsap.to(".hero-art", {
+        yPercent: 14,
+        ease: "none",
+        scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: true },
+      });
       ScrollTrigger.create({
         trigger: ".hero",
         start: "top top",
@@ -292,6 +297,9 @@ export default function Site() {
     if (gate !== "done") return;
     const tl = gsap.timeline({ onComplete: () => lenisRef.current?.start() });
     tl.to(scroll, { intro: 1, duration: 1.8, ease: "power3.out" }, 0);
+    tl.fromTo(".hero-bust", { yPercent: 18, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 1.4, ease: "power3.out" }, 0)
+      .fromTo(".hb-bubble", { scale: 0, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.9, ease: "back.out(2.2)" }, 0.85)
+      .fromTo(".hb-eye", { opacity: 0 }, { opacity: 1, duration: 0.8, stagger: 0.1 }, 1.1);
     tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.035, ease: "power4.out" }, 0.5)
       .fromTo(".hero .fade", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, stagger: 0.08, ease: "power3.out" }, "-=0.6")
       .fromTo(".nav", { y: 0, yPercent: -120 }, { y: 0, yPercent: 0, duration: 0.8, ease: "power3.out" }, "-=0.9");
@@ -384,7 +392,20 @@ export default function Site() {
             on the right (drawn by the scene), the halftone purple behind, a few words, two ways in. */}
         <section className="hero" id="top">
           <h1 className="sr-only">Toasted: rolling papers with a whole personality</h1>
-          {/* David and his speech bubble are 3D, drawn by the scene (components/scene/David.jsx) */}
+          {/* David, sharpened from the poster cut-out, with his bubble on its own layer. The smoke
+              of halftone dots behind him is the scene's background shader. */}
+          <div className="hero-art" aria-hidden="true">
+            <div className="hero-bust">
+              <div className="hb-par">
+                <img className="hb-david" src="/hero/david-hd.webp" alt="" draggable="false" />
+                <i className="hb-eye l" />
+                <i className="hb-eye r" />
+                <div className="hb-bubble">
+                  <img src="/hero/bubble-hd.webp" alt="" draggable="false" />
+                </div>
+              </div>
+            </div>
+          </div>
           <div className="hero-inner">
             <div className="hero-copy">
               <p className="hero-tag"><Letters text="Rolling papers!" /></p>
