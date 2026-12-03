@@ -30,26 +30,13 @@ const serif = localFont({
   display: "swap",
 });
 
-// Toasted's own type, from the brand book (how each is used: the end of app/globals.css):
-// Only Organic, the logo face, for the big headlines only, and the retro "Mundial" cut for the
-// rest of the display type (buttons, nav, prices, labels). Mundial is a narrow face with letters
-// and digits only, so it is drawn a size up and falls back to the text face for punctuation.
-// The age gate keeps its own type.
-const brand = localFont({
-  src: [
-    { path: "./fonts/only-organic.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/only-organic-italic.woff2", weight: "400", style: "italic" },
-  ],
-  variable: "--font-brand",
-  display: "swap",
-});
-const label = localFont({
-  src: "./fonts/mundial-retro.woff2",
-  variable: "--font-label",
-  display: "swap",
-  declarations: [{ prop: "size-adjust", value: "122%" }],
-});
-const BRAND_CSS = `body{--font-display:var(--font-label),${body.style.fontFamily}}.gate{--font-display:${display.style.fontFamily}}`;
+// The site is set in Toasted's two faces, Only Organic and Mundial (declared, and how each is
+// used, at the end of app/globals.css). The fonts above stay for the age gate, which keeps its
+// own type: these variables are pointed at the brand faces everywhere else.
+const BRAND_CSS =
+  `body{--font-body:"Mundial",sans-serif;--font-display:"Mundial",sans-serif;--font-serif:"Only Organic","Mundial",sans-serif}` +
+  `.gate{--font-display:${display.style.fontFamily};--font-body:${body.style.fontFamily};--font-serif:${serif.style.fontFamily};` +
+  `font-family:var(--font-body),system-ui,sans-serif;font-synthesis:weight style;letter-spacing:normal}`;
 
 export const metadata = {
   title: "Toasted India — Rolling Papers & Trays",
@@ -66,8 +53,10 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} ${serif.variable} ${brand.variable} ${label.variable}`}>
+    <html lang="en" className={`${display.variable} ${body.variable} ${serif.variable}`}>
       <head>
+        <link rel="preload" href="/fonts/mundial-retro.woff2" as="font" type="font/woff2" crossOrigin="" />
+        <link rel="preload" href="/fonts/only-organic.woff2" as="font" type="font/woff2" crossOrigin="" />
         <style dangerouslySetInnerHTML={{ __html: BRAND_CSS }} />
       </head>
       <body>{children}</body>

@@ -1258,7 +1258,7 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
   color: rgba(246, 240, 220, 0.25); transition: color 0.5s ease;
 }
 .tk-story p {
-  font-family: var(--font-serif); font-size: clamp(21px, 2vw, 32px); line-height: 1.14; letter-spacing: -0.01em;
+  font-family: var(--font-serif); font-size: clamp(18px, 1.7vw, 27px); line-height: 1.14; letter-spacing: -0.01em;
   color: rgba(246, 240, 220, 0.2); transition: color 0.6s ease;
 }
 .tk-story li.past p { color: rgba(246, 240, 220, 0.42); }
@@ -1274,7 +1274,8 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 /* short landscape screens: smaller lines */
 @media (min-aspect-ratio: 5/4) and (max-height: 700px) {
   .tk-left { padding-top: 84px; }
-  .tk-story p { font-size: clamp(18px, 1.7vw, 26px); }
+  .tk-story p { font-size: clamp(15px, 1.45vw, 22px); }
+  .tk-story { gap: clamp(10px, 2svh, 18px); margin-top: 20px; }
 }
 /* tall screens: the heading up top, the bust in the middle, the current line at the bottom */
 @media (max-aspect-ratio: 5/4) {
@@ -1285,7 +1286,7 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
   .tk-story li, .tk-story .tk-sign { grid-area: 1 / 1; grid-template-columns: 1fr; justify-items: center; gap: 10px; opacity: 0; translate: 0 12px; transition: opacity 0.5s, translate 0.5s; }
   .tk-story li.on { opacity: 1 !important; translate: 0 0; }
   .tk-story li:not(.on) { opacity: 0 !important; }
-  .tk-story p { font-size: clamp(20px, 5.6vw, 26px); }
+  .tk-story p { font-size: clamp(18px, 5vw, 24px); }
   .tk-bar { margin: 18px auto 0; width: 60%; }
   .tk-bust { left: 50%; right: auto; translate: -50% 0; bottom: 24svh; height: min(50svh, 86vw * 1.273, 72svh - 150px); }
 }
@@ -1294,25 +1295,48 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
   .tk-story p, .tk-story i, .tk-story li { transition: none; }
 }
 
-/* Type: three faces, each in its place.
-   - Only Organic, the logo face (--font-brand): only the big brand headlines, below
-   - the retro Mundial cut (--font-label; app/layout.jsx makes it the --font-display for the site):
-     buttons, nav, prices, the menu, small headings and labels
-   - Space Grotesk (--font-body): running text
-   The age gate keeps its own type. */
+/* ---------------------------------------------------------------------------------------- */
+/* Type: Toasted's two faces, nothing else (the age gate keeps its own type).                 */
+/*  - Only Organic, the logo face: the big headlines, the loud moments                        */
+/*  - Mundial (the retro cut supplied): everything else, text, buttons, prices, labels. It    */
+/*    has letters and digits only, so its punctuation is borrowed from Only Organic, drawn to */
+/*    sit with it; it is narrow, so it is drawn a size up and given a little air             */
+/* ---------------------------------------------------------------------------------------- */
+@font-face {
+  font-family: "Only Organic"; src: url(/fonts/only-organic.woff2) format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Only Organic"; src: url(/fonts/only-organic-italic.woff2) format("woff2");
+  font-weight: 400; font-style: italic; font-display: swap;
+}
+@font-face {
+  font-family: "Mundial"; src: url(/fonts/mundial-retro.woff2) format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap; size-adjust: 122%;
+  unicode-range: U+0020, U+0030-0039, U+0041-005A, U+0061-007A, U+00A0, U+00C0-00FF, U+0178;
+}
+@font-face {
+  font-family: "Mundial"; src: url(/fonts/only-organic.woff2) format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap; size-adjust: 88%;
+  unicode-range: U+0021-002F, U+003A-0040, U+005B-0060, U+007B-007E, U+00A1-00BF, U+2010-205E;
+}
+body { font-synthesis: none; letter-spacing: 0.035em; }
+/* the loud moments */
 .chapter h2, .desk-step, .desk-card h3, .desk-finale h2, .panel-intro h2, .panel-copy h2,
-.hero-card-title, .ft-word, .hb-bubble-in span, .sheet-empty-big, .done-big {
-  font-family: var(--font-brand), var(--font-body), sans-serif;
+.hero-card-title, .ft-word, .ft-head, .hb-bubble-in span, .sheet-empty-big, .done-big, .pm-body li b {
+  font-family: "Only Organic", "Mundial", sans-serif;
   line-height: 1;
+  letter-spacing: 0.01em;
 }
 /* Only Organic's capitals are tall: stacked lines need the room, or the extrusion touches */
 .desk-step { line-height: 1.14; }
-.desk-step-sub { margin-top: 26px; }
-/* Mundial has letters and digits only: anything else falls back to the text face */
-.eyebrow, .desk-step-sub, .desk-card-n, .panel-n, .ft-kicker, .tk-head, .tk-story i, .packbuy-label {
-  font-family: var(--font-label), var(--font-body), sans-serif;
+.desk-step-sub { margin-top: 26px; font-size: 16px; }
+/* labels */
+.eyebrow, .desk-card-n, .panel-n, .ft-kicker, .tk-head, .tk-story i, .packbuy-label {
   font-weight: 400;
   font-size: 13px;
   letter-spacing: 0.14em;
 }
-.desk-step-sub { font-size: 16px; }
+/* the thinker's story: Mundial, with the sign-off in Only Organic */
+.tk-story p { font-family: "Mundial", sans-serif; line-height: 1.22; letter-spacing: 0.04em; }
+.tk-story .tk-sign p { font-family: "Only Organic", "Mundial", sans-serif; letter-spacing: 0.02em; }
