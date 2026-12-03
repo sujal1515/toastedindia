@@ -418,7 +418,7 @@ export default function Site() {
         <HeroSmoke />
 
         {/* ---------- The thinker: between the hero and the paper box ---------- */}
-        <Thinker jump={jump} />
+        <Thinker />
 
         {/* ---------- Scroll story ---------- */}
         <section className="story" id="story">

@@ -1,5 +1,5 @@
 // Prepares the thinker bust (components/scene/ThinkerBust.jsx) from public/hero/thinker-joint.webp:
-//   thinker-color.webp   his colour and a clean cut-out. The source has a soft drop shadow round
+//   thinker-color.webp   his colour and a clean cut-out, enlarged 2× with the detail added back. The source has a soft drop shadow round
 //                        its outline and fades out towards the bottom; the outline is found row by
 //                        row (relative to how solid that row is) and the shadow dropped.
 //   thinker-normal.webp  his volume, made the same way as David's (scripts/hero-assets.mjs):
@@ -72,8 +72,26 @@ for (let y = 0; y < H; y++)
       }
     }
   }
-await sharp(out, { raw: { width: W, height: H, channels: 4 } })
-  .webp({ quality: 92, alphaQuality: 100, smartSubsample: true })
+// enlarged 2× for a crisp carving: a Lanczos enlargement, then two detail layers added back
+// (the fine texture of the marble, then the broader curves), as for David
+const K = 2;
+const w2 = W * K;
+const h2 = H * K;
+const rgb = await sharp(out, { raw: { width: W, height: H, channels: 4 } }).removeAlpha().resize(w2, h2, { kernel: "lanczos3" }).raw().toBuffer();
+const fine = await sharp(rgb, { raw: { width: w2, height: h2, channels: 3 } }).blur(1.1).raw().toBuffer();
+const form = await sharp(rgb, { raw: { width: w2, height: h2, channels: 3 } }).blur(4.5).raw().toBuffer();
+const a2 = await sharp(out, { raw: { width: W, height: H, channels: 4 } }).extractChannel(3).resize(w2, h2, { kernel: "lanczos3" }).raw().toBuffer();
+const big = Buffer.alloc(w2 * h2 * 4);
+for (let i = 0; i < w2 * h2; i++) {
+  for (let c = 0; c < 3; c++) {
+    const o = i * 3 + c;
+    const v = rgb[o] + 0.5 * (rgb[o] - fine[o]) + 0.4 * (rgb[o] - form[o]);
+    big[i * 4 + c] = Math.max(0, Math.min(255, v));
+  }
+  big[i * 4 + 3] = a2[i];
+}
+await sharp(big, { raw: { width: w2, height: h2, channels: 4 } })
+  .webp({ quality: 90, alphaQuality: 100, smartSubsample: true })
   .toFile(`${OUT}/thinker-color.webp`);
 
 // ---------- the volume, at half size ----------
@@ -167,4 +185,4 @@ for (let y = 0; y < nh; y++)
 await sharp(nrm, { raw: { width: nw, height: nh, channels: 3 } }).webp({ lossless: true }).toFile(`${OUT}/thinker-normal.webp`);
 
 const ez = z[Math.round(EMBER.y * nh) * nw + Math.round(EMBER.x * nw)] / zmax;
-console.log(`thinker ${W}x${H}  volume ${nw}x${nh}  depth/height ${(zmax / nh).toFixed(4)}  ember depth ${ez.toFixed(3)}`);
+console.log(`thinker ${W * 2}x${H * 2}  volume ${nw}x${nh}  depth/height ${(zmax / nh).toFixed(4)}  ember depth ${ez.toFixed(3)}`);

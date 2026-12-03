@@ -8,7 +8,9 @@
 // turns. His colour is a gradient map (night, violet, magenta, coral, gold, cream) laid over the
 // poster's own light and shade, relit by the model, so the colours roll over his form as he moves:
 //   - a key light up left drifts with the pointer, and he turns to look at it
-//   - a soft cream sheen where the light glances off, a hot pink rim at his edges
+//   - a soft cream sheen and a tight highlight where the light glances off, a hot pink rim
+//   - the carving shadows itself as the light and his head move (soft shadows over the volume),
+//     and its hollows and crevices take less light (./relief.js)
 //   - every few seconds a warm glint sweeps across him
 //   - heat slowly flows up through him, like a thermal camera watching him breathe
 //   - he pours in molten from the bottom, and melts away as the hero scrolls off
@@ -21,6 +23,7 @@ import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { scroll, ease } from "@/lib/store";
 import { heroLayout } from "@/lib/heroLayout";
+import { RELIEF_GLSL } from "./relief";
 
 const DZ = 9; // distance in front of the camera: behind the logo
 const DEPTH = 0.2323; // the volume map's full depth, as a fraction of the bust's height
@@ -62,8 +65,11 @@ const frag = /* glsl */ `
   uniform float uFlat;
   uniform mat3 uRot;
   uniform vec2 uPtr;
+  uniform float uDepth;
+  uniform float uAspect;
   varying vec2 vUv;
   ${NOISE}
+  ${RELIEF_GLSL}
 
   float lumAt(vec2 uv, float bias){ return dot(texture2D(uMap, uv, bias).rgb, vec3(0.299, 0.587, 0.114)); }
   // the heat map: night, violet, magenta, coral, gold, cream
@@ -117,13 +123,21 @@ const frag = /* glsl */ `
     float shade = lum * (0.79 + 0.32 * ndl);
     // a touch of extra crispness in the carving
     shade += (lum - lumAt(vUv, 2.5)) * 0.3;
+    // the carving shadows itself (curls over the brow, the nose over the lip), hollows take less
+    // light, crevices are darker: in the heat map these cool to violet
+    float shd = reliefShadow(uNrm, vUv, toLocal(uRot, Lk), uDepth, uAspect);
+    float ao = reliefAO(uNrm, vUv, uDepth);
+    float cav = clamp((lumAt(vUv, 3.0) - lum) * 2.0, 0.0, 0.35);
+    shade *= mix(0.62, 1.0, shd) * mix(1.0, ao, 0.8) * (1.0 - cav);
     // heat flowing slowly up through him
     float flow = noise(vUv * vec2(5.0, 7.0) - vec2(uTime * 0.05, uTime * 0.32)) * 0.65
                + noise(vUv * vec2(13.0, 17.0) - vec2(0.0, uTime * 0.5)) * 0.35;
     shade += (flow - 0.5) * 0.07 * smoothstep(0.12, 0.55, lum);
     vec3 col = heat(pow(clamp(shade, 0.0, 1.0), 1.1));
     // a soft cream sheen where the light glances off
-    col += vec3(1.0, 0.95, 0.85) * pow(max(dot(R, Lk), 0.0), 24.0) * 0.3;
+    col += vec3(1.0, 0.95, 0.85) * pow(max(dot(R, Lk), 0.0), 24.0) * 0.3 * shd;
+    // and a tight polished highlight
+    col += vec3(1.0, 0.97, 0.9) * reliefGloss(nv, Lk, 0.0, 0.28) * shd * smoothstep(0.2, 0.6, lum);
     // a hot pink rim at his edges
     float fres = pow(1.0 - max(dot(nv, V), 0.0), 2.5);
     col = mix(col, vec3(1.0, 0.3, 0.56), fres * 0.4);
@@ -196,6 +210,7 @@ export function HeroDavid() {
       uDist: { value: DZ },
       uRot: { value: new THREE.Matrix3() },
       uPtr: { value: new THREE.Vector2() },
+      uAspect: { value: map.image.width / map.image.height },
     }),
     [map, nrm]
   );

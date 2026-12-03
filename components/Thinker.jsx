@@ -4,18 +4,19 @@
 // joint, on the right, drawn as a 3D model by the scene (components/scene/ThinkerBust.jsx; this
 // section only lays out his box, .tk-bust). He condenses out of the smoke that rolls in between
 // the hero and this section (components/HeroSmoke.jsx). His ember glows and breathes, and real
-// smoke curls up off it. On the left, kept quiet: the line, the way to the papers, and one slow
-// thought at a time that turns over as you scroll.
+// smoke curls up off it. On the left, kept quiet: the story of Toasted in a few lines, each
+// lighting up in turn as you scroll, then the sign-off.
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { think } from "@/lib/store";
 
-const THOUGHTS = [
-  { q: "Grateful for where I am at. Excited for where I’m going.", by: "Herbal Communication" },
-  { q: "Don’t chase. Attract. What is yours will find you.", by: "Toasted Blues" },
-  { q: "Tired, but I have goals.", by: "Midnight Munchies" },
-  { q: "Chai on a rainy day. One puff at a time.", by: "Bombay Blaze" },
+// the story of Toasted, cut down to its lines; one lights up at a time as you scroll
+const STORY = [
+  "In the heart of Mumbai, two friends grew weary of the mundane.",
+  "So they rolled their own: a rolling paper brand, christened Toasted.",
+  "Every design mirrors the city. Homegrown, culture-driven, made to be seen.",
+  "Not just smoking. Representing who you are.",
 ];
 
 const smooth = (a, b, x) => {
@@ -78,7 +79,7 @@ function startSmoke(canvas, stage, emberEl) {
     acc += dt * (4 + 10 * h) * lit;
     while (acc > 1 && parts.length < 120) {
       acc -= 1;
-      parts.push({ x: ex, y: ey, vx: (-6 - Math.random() * 8) * s, vy: -(22 + Math.random() * 24 + h * 20) * s, r: (3 + Math.random() * 3) * s, life: 0, max: 3 + Math.random() * 2.5, ph: Math.random() * 6.28, a: 0.45 + h * 0.4 });
+      parts.push({ x: ex, y: ey, vx: (-6 - Math.random() * 8) * s, vy: -(22 + Math.random() * 24 + h * 20) * s, r: (3 + Math.random() * 3) * s, life: 0, max: 3 + Math.random() * 2.5, ph: Math.random() * 6.28, a: 0.32 + h * 0.3 });
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -108,7 +109,7 @@ function startSmoke(canvas, stage, emberEl) {
   };
 }
 
-export default function Thinker({ jump }) {
+export default function Thinker() {
   const root = useRef(null);
   const stage = useRef(null);
   const ember = useRef(null);
@@ -138,10 +139,9 @@ export default function Thinker({ jump }) {
       });
       gsap
         .timeline({ defaults: { ease: "power2.out" }, scrollTrigger: { ...veil, scrub: 0.6 } })
-        .fromTo(q(".tk-copy > *"), { y: 36, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.05, duration: 0.2 }, 0.62)
-        .fromTo(q(".tk-thought"), { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.2 }, 0.8)
+        .fromTo(q(".tk-head, .tk-story li"), { y: 30, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.04, duration: 0.2 }, 0.62)
         .set({}, {}, 1);
-      // the thoughts turn over, and the ember burns hotter, as you scroll through
+      // the story's lines light up in turn, and the ember burns hotter, as you scroll through
       ScrollTrigger.create({
         trigger: root.current,
         start: "top top",
@@ -150,7 +150,7 @@ export default function Thinker({ jump }) {
           const p = self.progress;
           stage.current.style.setProperty("--tp", p.toFixed(4));
           think.heat = 0.3 + 0.7 * p;
-          const k = Math.min(THOUGHTS.length - 1, Math.floor(p * THOUGHTS.length * 0.999));
+          const k = Math.min(STORY.length, Math.floor(p * (STORY.length + 1) * 0.999));
           if (k !== cur) {
             cur = k;
             setN(k);
@@ -162,7 +162,7 @@ export default function Thinker({ jump }) {
   }, []);
 
   return (
-    <section className="thinker" id="thinker" ref={root} aria-label="The thinker">
+    <section className="thinker" id="thinker" ref={root} aria-label="The story of Toasted">
       <div className="sticky tk" ref={stage}>
         {/* his box: the scene draws him here */}
         <div className="tk-bust" aria-hidden="true" />
@@ -170,43 +170,24 @@ export default function Thinker({ jump }) {
         <canvas className="tk-smoke" ref={smoke} aria-hidden="true" />
 
         <div className="tk-left">
-          <div className="tk-copy">
-            <p className="tk-kicker">
-              <span>N° 02</span> The thinker
-            </p>
-            <h2 className="tk-title">
-              <span>Light up.</span>
-              <em>Think slow.</em>
-            </h2>
-            <p className="tk-body">Ultra-thin, chemical-free papers for the moments that don’t need rushing. Roll one, sit back, let the big thoughts arrive.</p>
-            <div className="tk-cta">
-              <a className="tk-btn" href="#drop" onClick={jump ? jump("#drop") : undefined}>
-                Find your paper <i aria-hidden="true">→</i>
-              </a>
-              <a className="tk-link" href="#story" onClick={jump ? jump("#story") : undefined}>
-                The ritual
-              </a>
-            </div>
-          </div>
-
-          <div className="tk-thought">
-            <p className="tk-thought-head">
-              <span>Slow thoughts</span>
-              <span className="tk-count" aria-hidden="true">
-                <b>{String(n + 1).padStart(2, "0")}</b> / {String(THOUGHTS.length).padStart(2, "0")}
-              </span>
-            </p>
-            <div className="tk-thoughts">
-              {THOUGHTS.map((t, i) => (
-                <blockquote key={t.by} className={i === n ? "on" : i < n ? "past" : undefined} aria-hidden={i !== n}>
-                  <p>{t.q}</p>
-                  <cite>— {t.by}</cite>
-                </blockquote>
-              ))}
-            </div>
-            <div className="tk-bar" aria-hidden="true">
-              <i />
-            </div>
+          <h2 className="tk-head">
+            <span>N° 02</span> The story of Toasted
+          </h2>
+          <ol className="tk-story">
+            {STORY.map((line, i) => (
+              <li key={i} className={i === n ? "on" : i < n ? "past" : undefined}>
+                <i aria-hidden="true">{String(i + 1).padStart(2, "0")}</i>
+                <p>{line}</p>
+              </li>
+            ))}
+            <li className={`tk-sign${n === STORY.length ? " on" : ""}`}>
+              <p>
+                Come get <em>Toasted</em> with us.
+              </p>
+            </li>
+          </ol>
+          <div className="tk-bar" aria-hidden="true">
+            <i />
           </div>
         </div>
       </div>

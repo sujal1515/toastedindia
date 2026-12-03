@@ -5,7 +5,9 @@
 // David is a thermal heat map; the thinker is moonlit marble lit by his own joint:
 //   - he condenses out of smoke, starting from the lit end of the joint and spreading over his
 //     head, as the smoke between the hero and this section clears
-//   - a cool moonlight key from the upper left (it drifts with the pointer); violet in the shade
+//   - a cool moonlight key from the upper left (it drifts with the pointer); violet in the shade.
+//     The carving shadows itself (soft shadows over the volume), hollows and crevices take less
+//     light, and the polished marble has a sheen and a tight highlight (./relief.js)
 //   - the ember is a real point light: it warms his cheek, beard and moustache in orange, and
 //     flickers; it burns hotter as the section is scrolled
 //   - a violet rim where his surface turns away, and he turns to look at the pointer
@@ -17,6 +19,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { scroll, think } from "@/lib/store";
+import { RELIEF_GLSL } from "./relief";
 
 const DZ = 9;
 const DEPTH = 0.311; // depth/height of the volume map
@@ -62,6 +65,7 @@ const frag = /* glsl */ `
   uniform vec2 uPtr;
   varying vec2 vUv;
   ${NOISE}
+  ${RELIEF_GLSL}
   float lumAt(vec2 uv, float bias){ return dot(texture2D(uMap, uv, bias).rgb, vec3(0.299, 0.587, 0.114)); }
 
   void main(){
@@ -95,15 +99,21 @@ const frag = /* glsl */ `
     // --- moonlight: cool, from the upper left, following the pointer a little ---
     vec3 Lk = normalize(vec3(-0.6 + uPtr.x * 0.45, 0.5 + uPtr.y * 0.3, 0.7));
     float ndl = dot(nv, Lk);
-    float wrap = clamp(ndl * 0.6 + 0.4, 0.0, 1.0);
+    // the carving shadows itself, hollows get less light, crevices are darker
+    float shd = reliefShadow(uNrm, vUv, toLocal(uRot, Lk), uDepth, uAspect);
+    float ao = reliefAO(uNrm, vUv, uDepth);
+    float cav = clamp((lumAt(vUv, 3.0) - lum) * 1.6, 0.0, 0.3);
+    float wrap = clamp(ndl * 0.6 + 0.4, 0.0, 1.0) * mix(0.3, 1.0, shd);
     vec3 shadeC = vec3(0.32, 0.26, 0.6);   // violet in the shade
     vec3 lightC = vec3(1.0, 0.97, 0.92);   // moon on marble
     vec3 col = alb * mix(shadeC, lightC, wrap) * (0.8 + 0.35 * lum);
+    // marble is a little translucent: light bleeds warm just past the edge of a shadow
+    col += alb * vec3(0.16, 0.08, 0.03) * smoothstep(0.12, 0.42, wrap) * (1.0 - smoothstep(0.42, 0.8, wrap));
+    col *= ao * (1.0 - cav);
     // a little extra crispness in the carving
-    col += (lum - lumAt(vUv, 2.5)) * 0.22;
-    // a soft sheen where the moon glances off
-    vec3 R = reflect(-V, nv);
-    col += vec3(0.85, 0.85, 1.0) * pow(max(dot(R, Lk), 0.0), 20.0) * 0.18 * smoothstep(0.3, 0.7, lum);
+    col += (lum - lumAt(vUv, 2.5)) * 0.18;
+    // polished marble: a soft sheen and a tight highlight where the moon glances off
+    col += vec3(0.9, 0.9, 1.0) * reliefGloss(nv, Lk, 0.12, 0.2) * shd * smoothstep(0.25, 0.7, lum);
 
     // --- the ember: a warm point light just off his cheek ---
     float h = texture2D(uNrm, vUv).b;
