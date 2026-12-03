@@ -1293,10 +1293,12 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 }
 
 /* ---------------------------------------------------------------------------------------- */
-/* Type: Toasted's two faces, nothing else (the age gate keeps its own type).                 */
+/* Type (the age gate keeps its own):                                                        */
 /*  - Only Organic, the logo face: the big headlines, the loud moments                        */
-/*  - Mundial: everything else, text, buttons, prices, labels. It is a narrow face with a     */
-/*    small x-height, so it is drawn a size up                                                */
+/*  - Archivo Black: the punch. Labels, buttons, prices, numbers, "Step inside the sesh."     */
+/*  - Archivo Regular and Bold: the reading text                                              */
+/*  - Archivo SemiBold Italic: the softer voice. The thinker's story, sublines, emphasis      */
+/*  (Archivo has no rupee sign or the star: those come from the system font)                  */
 /* ---------------------------------------------------------------------------------------- */
 @font-face {
   font-family: "Only Organic"; src: url(/fonts/only-organic.woff2) format("woff2");
@@ -1307,28 +1309,47 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
   font-weight: 400; font-style: italic; font-display: swap;
 }
 @font-face {
-  font-family: "Mundial"; src: url(/fonts/mundial.woff2) format("woff2");
-  font-weight: 400; font-style: normal; font-display: swap; size-adjust: 125%;
+  font-family: "Archivo"; src: url(/fonts/archivo-regular.woff2) format("woff2");
+  font-weight: 300 500; font-style: normal; font-display: swap;
 }
-body { font-synthesis: none; letter-spacing: 0.02em; }
+@font-face {
+  font-family: "Archivo"; src: url(/fonts/archivo-bold.woff2) format("woff2");
+  font-weight: 600 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Archivo"; src: url(/fonts/archivo-black.woff2) format("woff2");
+  font-weight: 800 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Archivo"; src: url(/fonts/archivo-semibold-italic.woff2) format("woff2");
+  font-weight: 300 900; font-style: italic; font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Black"; src: url(/fonts/archivo-black.woff2) format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+body { font-synthesis: none; letter-spacing: 0; }
 /* the loud moments */
 .chapter h2, .desk-card h3, .desk-finale h2, .panel-intro h2, .panel-copy h2,
 .hero-card-title, .ft-word, .ft-head, .hb-bubble-in span, .sheet-empty-big, .done-big, .pm-body li b {
-  font-family: "Only Organic", "Mundial", sans-serif;
+  font-family: "Only Organic", "Archivo", sans-serif;
   line-height: 1;
   letter-spacing: 0.01em;
 }
-/* "Step inside the sesh." is set in Mundial: narrow, so it can be bigger */
-.desk-step { font-family: "Mundial", sans-serif; font-size: clamp(44px, 9vw, 150px); line-height: 0.98; letter-spacing: 0.01em; }
-@media (max-width: 600px) { .desk-step { font-size: clamp(40px, 17vw, 84px); } }
-.desk-step-sub { margin-top: 26px; font-size: 16px; }
+/* "Step inside the sesh.": Archivo Black, tight, with its extrusion */
+.desk-step { font-family: "Archivo Black", sans-serif; font-size: clamp(34px, 7.2vw, 122px); line-height: 0.96; letter-spacing: -0.02em; }
+@media (max-width: 600px) { .desk-step { font-size: clamp(28px, 11vw, 60px); } }
+.desk-step-sub { margin-top: 26px; font-size: 16px; font-style: italic; font-weight: 600; letter-spacing: 0.18em; }
 @media (max-width: 600px) { .desk-step-sub { margin-top: 18px; font-size: 12px; } }
 /* labels */
 .eyebrow, .desk-card-n, .panel-n, .ft-kicker, .tk-head, .tk-story i, .packbuy-label {
+  font-family: "Archivo Black", sans-serif;
   font-weight: 400;
-  font-size: 13px;
-  letter-spacing: 0.14em;
+  font-size: 12px;
+  letter-spacing: 0.16em;
 }
-/* the thinker's story: Mundial, with the sign-off in Only Organic */
-.tk-story p { font-family: "Mundial", sans-serif; line-height: 1.22; letter-spacing: 0.04em; }
-.tk-story .tk-sign p { font-family: "Only Organic", "Mundial", sans-serif; letter-spacing: 0.02em; }
+/* emphasis in running text takes the italic */
+em { font-weight: 600; }
+/* the thinker's story: Archivo SemiBold Italic, with the sign-off in Only Organic */
+.tk-story p { font-family: "Archivo", sans-serif; font-style: italic; font-weight: 600; line-height: 1.2; letter-spacing: -0.005em; }
+.tk-story .tk-sign p { font-family: "Only Organic", "Archivo", sans-serif; font-style: normal; font-weight: 400; letter-spacing: 0.02em; }

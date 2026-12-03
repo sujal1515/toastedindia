@@ -30,11 +30,11 @@ const serif = localFont({
   display: "swap",
 });
 
-// The site is set in Toasted's two faces, Only Organic and Mundial (declared, and how each is
-// used, at the end of app/globals.css). The fonts above stay for the age gate, which keeps its
+// The site is set in Only Organic and Archivo (declared, and how each is used, at the end of
+// app/globals.css). The fonts above stay for the age gate, which keeps its
 // own type: these variables are pointed at the brand faces everywhere else.
 const BRAND_CSS =
-  `body{--font-body:"Mundial",sans-serif;--font-display:"Mundial",sans-serif;--font-serif:"Only Organic","Mundial",sans-serif}` +
+  `body{--font-body:"Archivo",system-ui,sans-serif;--font-display:"Archivo Black","Archivo",system-ui,sans-serif;--font-serif:"Only Organic","Archivo",sans-serif}` +
   `.gate{--font-display:${display.style.fontFamily};--font-body:${body.style.fontFamily};--font-serif:${serif.style.fontFamily};` +
   `font-family:var(--font-body),system-ui,sans-serif;font-synthesis:weight style;letter-spacing:normal}`;
 
@@ -55,7 +55,8 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${serif.variable}`}>
       <head>
-        <link rel="preload" href="/fonts/mundial.woff2" as="font" type="font/woff2" crossOrigin="" />
+        <link rel="preload" href="/fonts/archivo-regular.woff2" as="font" type="font/woff2" crossOrigin="" />
+        <link rel="preload" href="/fonts/archivo-black.woff2" as="font" type="font/woff2" crossOrigin="" />
         <link rel="preload" href="/fonts/only-organic.woff2" as="font" type="font/woff2" crossOrigin="" />
         <style dangerouslySetInnerHTML={{ __html: BRAND_CSS }} />
       </head>
