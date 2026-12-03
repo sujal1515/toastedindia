@@ -12,8 +12,9 @@
 //   - every few seconds a warm glint sweeps across him
 //   - heat slowly flows up through him, like a thermal camera watching him breathe
 //   - he pours in molten from the bottom, and melts away as the hero scrolls off
-// Behind him: a soft shadow, a coral glow and a thermal aura hugging his outline lift him off the
-// smoke. He is pinned to the screen (lib/heroLayout.js).
+// The poster cuts his crown off; public/hero/david-chrome.webp has it rebuilt (see
+// scripts/hero-assets.mjs). Behind him a soft coral glow lifts him off the smoke. He is pinned
+// to the screen (lib/heroLayout.js).
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
@@ -22,7 +23,7 @@ import { scroll, ease } from "@/lib/store";
 import { heroLayout } from "@/lib/heroLayout";
 
 const DZ = 9; // distance in front of the camera: behind the logo
-const DEPTH = 0.3481; // the volume map's full depth, as a fraction of the bust's height
+const DEPTH = 0.2323; // the volume map's full depth, as a fraction of the bust's height
 const RELIEF = 0.55; // how much of it to use
 
 const NOISE = /* glsl */ `
@@ -136,43 +137,28 @@ const frag = /* glsl */ `
     col = mix(col, vec3(1.0, 0.62, 0.3) * 1.5, hot * 0.85);
     col = mix(col, vec3(1.0, 0.45, 0.32) * 1.4, burn * 0.9);
 
-    // the poster cuts the top of his head flat: there he drifts up as smoke
+    // a slow ripple for the soft edge at his chest
     float wisp = noise(vec2(vUv.x * 11.0, uTime * 0.5)) * 0.6 + noise(vec2(vUv.x * 29.0 - uTime * 0.3, uTime * 0.8)) * 0.4;
-    float ty = vUv.y + (wisp - 0.5) * 0.13;
-    float top = smoothstep(1.0, 0.82, ty);
-    // the blown-out crown cools into the violet of the smoke first, then drifts off
-    float cool = smoothstep(0.72, 0.93, ty);
-    col = mix(col, heat(0.1 + wisp * 0.16 + lum * 0.1), cool * 0.92);
-    a *= poured * kept * top;
+    // where the frame cuts his chest he fades out, so he stands on his own
+    float bottom = smoothstep(0.0, 0.07, vUv.y + (wisp - 0.5) * 0.03);
+    a *= poured * kept * bottom;
     if (a < 0.02) discard;
     gl_FragColor = vec4(col, a);
   }
 `;
 
-// the soft shadow and the coral glow behind him
+// a soft coral glow behind him, breathing. Purely radial, and it reaches zero well inside its
+// plane, so it never shows the plane's edges.
 const backFrag = /* glsl */ `
-  uniform sampler2D uMap;
   uniform float uShow;
   uniform float uTime;
   varying vec2 vUv;
   void main(){
-    vec2 uv = (vUv - 0.5) * 1.14 + 0.5;
-    float inUv = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-    vec2 su = uv - vec2(0.028, -0.022);
-    float inside = step(0.0, su.x) * step(su.x, 1.0) * step(0.0, su.y) * step(su.y, 1.0);
-    float sh = texture2D(uMap, clamp(su, 0.0, 1.0), 4.5).a * inside * smoothstep(1.0, 0.85, su.y);
-    float glow = exp(-pow(length((uv - vec2(0.5, 0.62)) * vec2(1.0, 1.2)) / 0.42, 2.0));
-    vec4 c = vec4(vec3(1.0, 0.45, 0.35), glow * 0.26);
-    c = mix(c, vec4(0.04, 0.02, 0.1, 1.0), sh * 0.6);
-    c.a = max(c.a, sh * 0.6);
-    // a thermal aura hugging his outline: magenta out to coral, breathing
-    vec2 cu = clamp(uv, 0.0, 1.0);
-    float halo = texture2D(uMap, cu, 5.5).a * inUv * smoothstep(1.0, 0.8, uv.y);
-    float body = texture2D(uMap, cu, 1.5).a * inUv;
-    float aura = halo * (1.0 - body) * (0.75 + 0.25 * sin(uTime * 1.6 + uv.y * 6.0));
-    c.rgb = mix(c.rgb, mix(vec3(0.76, 0.13, 0.48), vec3(1.0, 0.42, 0.3), halo), aura * 0.8);
-    c.a = max(c.a, aura * 0.55);
-    gl_FragColor = vec4(c.rgb, c.a * uShow);
+    vec2 d = (vUv - vec2(0.5, 0.56)) * vec2(1.0, 1.15);
+    float r = length(d) / 0.46;
+    float glow = pow(max(0.0, 1.0 - r * r), 2.2) * (0.85 + 0.15 * sin(uTime * 1.3));
+    vec3 col = mix(vec3(0.76, 0.13, 0.48), vec3(1.0, 0.45, 0.35), glow);
+    gl_FragColor = vec4(col, glow * 0.3 * uShow);
   }
 `;
 const backVert = /* glsl */ `
@@ -217,7 +203,7 @@ export function HeroDavid() {
     () => new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms, transparent: true }),
     [uniforms]
   );
-  const backUniforms = useMemo(() => ({ uMap: { value: map }, uShow: { value: 0 }, uTime: { value: 0 } }), [map]);
+  const backUniforms = useMemo(() => ({ uShow: { value: 0 }, uTime: { value: 0 } }), []);
   const backMaterial = useMemo(
     () => new THREE.ShaderMaterial({ vertexShader: backVert, fragmentShader: backFrag, uniforms: backUniforms, transparent: true, depthWrite: false }),
     [backUniforms]

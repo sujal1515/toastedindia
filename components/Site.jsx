@@ -14,6 +14,7 @@ import { PackBuy, OrderSheet, useBagCount } from "./Order";
 import PaperMenu from "./PaperMenu";
 import Footer from "./Footer";
 import Thinker from "./Thinker";
+import BurntCard from "./BurntCard";
 import SpeechBubble from "./SpeechBubble";
 import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
@@ -294,7 +295,8 @@ export default function Site() {
     const tl = gsap.timeline({ onComplete: () => lenisRef.current?.start() });
     tl.to(scroll, { intro: 1, duration: 1.8, ease: "power3.out" }, 0);
     tl.fromTo(".hb-bubble", { scale: 0, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.9, ease: "back.out(2.2)" }, 1.1);
-    tl.fromTo(".hero-card-wrap", { opacity: 0, y: 60, rotate: 8, scale: 0.9 }, { opacity: 1, y: 0, rotate: 0, scale: 1, duration: 1, ease: "back.out(1.5)" }, 0.3);
+    // the card is lowered in on its chains and bounces as they take its weight
+    tl.fromTo(".hero-card-wrap", { opacity: 0, y: -520 }, { opacity: 1, y: 0, duration: 1.6, ease: "elastic.out(1, 0.55)" }, 0.2);
     tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.03, ease: "power4.out" }, 0.55)
       .fromTo(".hero .fade", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, stagger: 0.08, ease: "power3.out" }, "-=0.6")
       .fromTo(".nav", { y: 0, yPercent: -120 }, { y: 0, yPercent: 0, duration: 0.8, ease: "power3.out" }, "-=0.9");
@@ -383,18 +385,15 @@ export default function Site() {
 
       <main>
         {/* ---------- Hero ---------- */}
-        {/* Hero: the 3D heat-map David on the left with his speech bubble (drawn by the scene),
-            the halftone purple smoke behind, and a tilted cream card middle right. */}
+        {/* Hero: the 3D heat-map David on the left with his speech bubble, the violet smoke
+            behind, and a burnt card hanging on silver chains middle right. */}
         <section className="hero" id="top">
           <h1 className="sr-only">Toasted: rolling papers with a whole personality</h1>
-          {/* David is drawn by the scene (components/scene/HeroDavid.jsx): printed in halftone,
-              developing into the photo, with an x-ray lens on the pointer. His bubble lives here. */}
+          {/* David is drawn by the scene (components/scene/HeroDavid.jsx). His bubble lives here. */}
           <SpeechBubble />
           <div className="hero-inner">
-            {/* the card: a cream sticker, tilted, middle right (it carries the logo) */}
-            <div className="hero-copy">
-              <div className="hero-card-wrap">
-                <div className="hero-card">
+            {/* the card: burnt parchment hanging on two chains, middle right (it carries the logo) */}
+            <BurntCard>
                   <span className="hero-card-logo" role="img" aria-label="Toasted" />
                   <p className="hero-card-title">
                     <span><Letters text="One head." /></span>
@@ -405,9 +404,7 @@ export default function Site() {
                     <span>Shop the drop</span>
                     <i aria-hidden="true">→</i>
                   </a>
-                </div>
-              </div>
-            </div>
+            </BurntCard>
             <a className="hero-scroll fade" href="#thinker" onClick={jump("#thinker")} aria-label="Scroll down">
               <span>Scroll</span>
               <i aria-hidden="true" />

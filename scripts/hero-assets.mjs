@@ -72,17 +72,112 @@ const rgba = await sharp(col, { raw: { width: w, height: h, channels: 3 } })
   .joinChannel(alpha, { raw: { width: w, height: h, channels: 1 } })
   .raw()
   .toBuffer();
-await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
+const bust = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
   .extract({ left: cx, top: 0, width: cw, height: ch })
+  .raw()
+  .toBuffer();
+
+// ---------- the top of his head ----------
+// The poster cuts his crown off flat. It is rebuilt above the cut: a dome that carries on the
+// curve of his outline, filled with the curls just below the cut, mirrored upwards and drawn in
+// towards the middle as the dome narrows (as curls on a rounded crown would foreshorten).
+// Its outline is made lumpy by the curls, and it darkens a little towards its rim so it reads
+// as round.
+// his outline just below the cut is part of a circle: fit it from two rows and close it over
+const span = (y) => {
+  let l = -1;
+  let r = -1;
+  for (let x = 0; x < cw; x++)
+    if (bust[(y * cw + x) * 4 + 3] > 128) {
+      if (l < 0) l = x;
+      r = x;
+    }
+  return [l, r];
+};
+const [top0, top1] = span(0);
+const Y2 = Math.round(0.14 * ch);
+const [l2, r2] = span(Y2);
+const domeC = (top0 + top1) / 2;
+const hw0 = (top1 - top0) / 2;
+const hw2 = (r2 - l2) / 2;
+const yc = (hw2 * hw2 + Y2 * Y2 - hw0 * hw0) / (2 * Y2); // the circle's centre, below the cut
+const RAD = Math.sqrt(hw0 * hw0 + yc * yc);
+const LIFT = 1.25; // the curls pile up a little higher than the skull
+const DOME = Math.round((RAD - yc) * LIFT); // how much taller the crown makes him
+const fh = ch + DOME;
+const domeW = (u) => Math.sqrt(Math.max(0, RAD * RAD - (yc + u / LIFT) ** 2));
+const hash = (x, y) => {
+  const t = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return t - Math.floor(t);
+};
+const vnoise = (x, y) => {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hash(ix, iy) + (hash(ix + 1, iy) - hash(ix, iy)) * ux;
+  const b = hash(ix, iy + 1) + (hash(ix + 1, iy + 1) - hash(ix, iy + 1)) * ux;
+  return a + (b - a) * uy;
+};
+const full = Buffer.alloc(cw * fh * 4);
+bust.copy(full, cw * DOME * 4);
+const sample = (x, y) => {
+  // bilinear, from the bust
+  const x0 = Math.max(0, Math.min(cw - 2, Math.floor(x)));
+  const y0 = Math.max(0, Math.min(ch - 2, Math.floor(y)));
+  const fx = Math.min(1, Math.max(0, x - x0));
+  const fy = Math.min(1, Math.max(0, y - y0));
+  const out = [0, 0, 0, 0];
+  for (let c = 0; c < 4; c++) {
+    const p = (yy, xx) => bust[(yy * cw + xx) * 4 + c];
+    const a = p(y0, x0) + (p(y0, x0 + 1) - p(y0, x0)) * fx;
+    const b = p(y0 + 1, x0) + (p(y0 + 1, x0 + 1) - p(y0 + 1, x0)) * fx;
+    out[c] = a + (b - a) * fy;
+  }
+  return out;
+};
+for (let r = 0; r < DOME; r++) {
+  const u = DOME - r; // height above the cut
+  const k = u / DOME;
+  const wr = domeW(u);
+  for (let x = 0; x < cw; x++) {
+    // the dome, its outline roughened by the curls
+    // (none at the cut itself, so the crown meets his outline without a step)
+    const bump = ((vnoise(x / 44, u / 44) - 0.5) * 0.16 + (vnoise(x / 15 + 9, u / 15) - 0.5) * 0.06) * Math.min(1, k * 5);
+    const lim = wr * (1 + bump) + 2;
+    const ad = Math.abs(x - domeC);
+    const edge = Math.min(1, Math.max(0, (lim - ad) / 2.5));
+    if (edge <= 0) continue;
+    // the curls just below the cut, mirrored upwards and drawn in towards the middle
+    const sy = u * 1.8 + 2;
+    // (an exact mirror at the cut, easing into the drawn-in crown, so there is no seam)
+    const m = Math.min(1, k / 0.3);
+    const mm = m * m * (3 - 2 * m);
+    const squeeze = Math.min(2.6, hw0 / Math.max(1, wr));
+    const sx = domeC + (x - domeC) * (1 + (squeeze * 0.92 - 1) * mm) + Math.sin(u / 23) * 26 * mm;
+    const [cr, cg, cb] = sample(sx, sy);
+    const across = Math.min(1, ad / Math.max(1, wr));
+    const shade = 1 + (0.8 + 0.2 * Math.sqrt(1 - across * across) - 0.06 * k - 1) * mm;
+    const o = (r * cw + x) * 4;
+    full[o] = Math.min(255, cr * shade);
+    full[o + 1] = Math.min(255, cg * shade);
+    full[o + 2] = Math.min(255, cb * shade);
+    full[o + 3] = Math.round(255 * edge);
+  }
+}
+
+await sharp(full, { raw: { width: cw, height: fh, channels: 4 } })
   .webp({ quality: 92, alphaQuality: 100, smartSubsample: true })
   .toFile(`${OUT}/david-chrome.webp`);
 
 // ---------- the volume, at half that size ----------
 const S = 2; // pixel radii below were tuned at a quarter size; S scales them to this one
 const nw = Math.round(cw / 2);
-const nh = Math.round(ch / 2);
-const small = await sharp(alpha, { raw: { width: w, height: h, channels: 1 } })
-  .extract({ left: cx, top: 0, width: cw, height: ch })
+const nh = Math.round(fh / 2);
+const small = await sharp(full, { raw: { width: cw, height: fh, channels: 4 } })
+  .extractChannel(3)
   .resize(nw, nh, { kernel: "lanczos3" })
   .extractChannel(0)
   .raw()
@@ -134,8 +229,7 @@ function blur(src, r) {
 
 // the carving's own light and shade, as gentle relief (brows, nose, cheeks, the big curls):
 // the middle frequencies of its brightness, the fine texture and the overall light taken out
-const lumBuf = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
-  .extract({ left: cx, top: 0, width: cw, height: ch })
+const lumBuf = await sharp(full, { raw: { width: cw, height: fh, channels: 4 } })
   .removeAlpha()
   .resize(nw, nh, { kernel: "lanczos3" })
   .greyscale()
@@ -175,4 +269,4 @@ for (let y = 0; y < nh; y++)
   }
 await sharp(nrm, { raw: { width: nw, height: nh, channels: 3 } }).webp({ lossless: true }).toFile(`${OUT}/david-normal.webp`);
 
-console.log(`david ${cw}x${ch}  volume ${nw}x${nh}  depth/height ${(zmax / nh).toFixed(4)}`);
+console.log(`david ${cw}x${fh}  volume ${nw}x${nh}  depth/height ${(zmax / nh).toFixed(4)}`);

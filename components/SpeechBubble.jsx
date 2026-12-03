@@ -35,6 +35,12 @@ export default function SpeechBubble() {
         bw = 0.36 * L.bw;
         x = L.left + 0.95 * L.bw;
         y = L.top - (compact ? 0.1 : 0.05) * L.bh;
+        // keep it clear of the card's left chain (it hangs from above the hole, 15% into the card)
+        const copy = document.querySelector(".hero-copy");
+        if (copy) {
+          const r = copy.getBoundingClientRect();
+          x = Math.min(x, r.left + 0.15 * r.width - bw - 22);
+        }
         // keep it on screen and clear of the header
         x = Math.min(x, w - bw - 16);
         y = Math.max(y, 96);
