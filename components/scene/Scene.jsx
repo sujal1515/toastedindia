@@ -14,6 +14,7 @@ import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
 import { HeroDavid } from "./HeroDavid";
 import { ThinkerBust } from "./ThinkerBust";
+import { Booklet, PACK } from "./Booklet";
 import {
   bgVert, bgFrag, paperVert, paperFrag, smokeVert, smokeFrag, logoVert, logoFrag, veilVert, veilFrag,
 } from "./shaders";
@@ -162,85 +163,6 @@ function Background() {
     <mesh frustumCulled={false} renderOrder={-10} material={material}>
       <planeGeometry args={[2, 2]} />
     </mesh>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* The pack: procedural box, lid printed with the real logo             */
-/* ------------------------------------------------------------------ */
-function useLidTexture() {
-  const texture = useMemo(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1440;
-    canvas.height = 460;
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    return tex;
-  }, []);
-
-  useEffect(() => {
-    const canvas = texture.image;
-    const ctx = canvas.getContext("2d");
-    const img = new Image();
-    img.onload = () => {
-      // sample the logo's own background so the lid matches it exactly
-      ctx.drawImage(img, 0, 0, 4, 4, 0, 0, 4, 4);
-      const [r, g, b] = ctx.getImageData(1, 1, 1, 1).data;
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      const h = 400;
-      const w = h * (img.width / img.height);
-      ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2 - 6, w, h);
-
-      ctx.fillStyle = "#ff4d4d";
-      ctx.fillRect(0, canvas.height - 26, canvas.width, 26);
-      ctx.fillStyle = "rgba(246,240,220,0.85)";
-      ctx.font = "600 22px Arial, sans-serif";
-      ctx.textBaseline = "middle";
-      ctx.fillText("KING SIZE SLIM", 44, 54);
-      ctx.textAlign = "right";
-      ctx.fillText("ROLLING PAPERS", canvas.width - 44, 54);
-      texture.needsUpdate = true;
-    };
-    img.src = "/logo-wide.jpg";
-  }, [texture]);
-
-  return texture;
-}
-
-function Pack({ packRef, lidRef }) {
-  const lid = useLidTexture();
-  return (
-    <group ref={packRef}>
-      {/* tray of the box, with the stack of leaves showing on top */}
-      <mesh position={[0, -0.02, 0]}>
-        <boxGeometry args={[3.6, 0.26, 1.15]} />
-        <meshStandardMaterial attach="material-0" color={C.coral} roughness={0.55} />
-        <meshStandardMaterial attach="material-1" color={C.coral} roughness={0.55} />
-        <meshStandardMaterial attach="material-2" color="#2a2147" roughness={0.8} />
-        <meshStandardMaterial attach="material-3" color={C.indigo} roughness={0.6} />
-        <meshStandardMaterial attach="material-4" color={C.coral} roughness={0.55} />
-        <meshStandardMaterial attach="material-5" color={C.coral} roughness={0.55} />
-      </mesh>
-      <mesh position={[0, 0.112, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[3.3, 0.98]} />
-        <meshStandardMaterial color="#e9e2cc" roughness={0.9} />
-      </mesh>
-      {/* lid, hinged along the back edge */}
-      <group ref={lidRef} position={[0, 0.11, -0.575]}>
-        <mesh position={[0, 0.02, 0.575]}>
-          <boxGeometry args={[3.6, 0.04, 1.15]} />
-          <meshStandardMaterial attach="material-0" color={C.coral} roughness={0.55} />
-          <meshStandardMaterial attach="material-1" color={C.coral} roughness={0.55} />
-          <meshStandardMaterial attach="material-2" map={lid} roughness={0.5} />
-          <meshStandardMaterial attach="material-3" color={C.coral} roughness={0.6} />
-          <meshStandardMaterial attach="material-4" color={C.coral} roughness={0.55} />
-          <meshStandardMaterial attach="material-5" color={C.coral} roughness={0.55} />
-        </mesh>
-      </group>
-    </group>
   );
 }
 
@@ -397,8 +319,8 @@ function Embers() {
 const SHOTS = [
   { s: 0.0, pos: [0, 0, 7], look: [0, 0, 0] }, // hero framing
   { s: 0.1, pos: [-3.0, -1.3, 5.4], look: [0, 0, 0] }, // low three-quarter on the pack
-  { s: 0.17, pos: [2.6, 1.9, 4.9], look: [0, 0.3, 0] }, // over the shoulder as the lid opens
-  { s: 0.24, pos: [0.4, 1.2, 5.6], look: [0, 0.2, 0.2] }, // looking into the box
+  { s: 0.17, pos: [2.6, 1.9, 5.2], look: [0, 0.35, 0] }, // over the shoulder as the cover opens
+  { s: 0.24, pos: [0.4, 1.5, 6.1], look: [0, 0.45, 0.2] }, // looking into the open pack
   { s: 0.33, pos: [3.3, 0.5, 3.4], look: [0, 0.15, 0.8] }, // side-on as the leaf lifts past
   { s: 0.41, pos: [-0.7, 0.15, 4.5], look: [-0.2, 0, 1.25] }, // macro: watermark and gum strip
   { s: 0.47, pos: [3.9, -0.25, 1.35], look: [0, 0, 1.25] }, // edge-on: how thin it is
@@ -418,7 +340,11 @@ const DIVE_LOOK = new THREE.Vector3(0, 4.6, -0.4);
 
 function Director() {
   const pack = useRef();
-  const lid = useRef();
+  const cover = useRef();
+  const top = useRef();
+  const flap = useRef();
+  const tab = useRef();
+  const slotLeaf = useRef();
   const paper = useRef();
   const smoke = useRef();
   const rig = useRef();
@@ -478,12 +404,28 @@ function Director() {
 
     /* --- pack --- */
     const face = ease(seg(s, 0.0, 0.1)); // grows in and turns to face the camera
-    const open = ease(seg(s, 0.12, 0.22)); // lid swings open
+    // cracking it open, as the real one opens: the tab comes out of the slot on the back, the
+    // flap unwraps, and the cover swings open on the bottom spine. The inside is printed to be
+    // read with that spine at the top, so the pack turns round as it opens.
+    const untuck = ease(seg(s, 0.1, 0.135));
+    const unwrap = ease(seg(s, 0.115, 0.16));
+    const spin = ease(seg(s, 0.1, 0.17));
+    const open = ease(seg(s, 0.14, 0.23));
     const drop = ease(seg(s, 0.3, 0.4)); // box falls away once the leaf is out
-    lid.current.rotation.x = -open * 2.45 - Math.sin(t * 2.2) * 0.03 * open;
+    if (cover.current) {
+      const fold = -Math.PI / 2;
+      tab.current.rotation.x = fold * (1 - untuck);
+      flap.current.rotation.x = fold * (1 - unwrap) * (1 - 0.15 * untuck);
+      top.current.rotation.x = fold * (1 - open * 0.92);
+      cover.current.rotation.x = open * 2.85 + Math.sin(t * 2.2) * 0.02 * open;
+      // the next leaf's edge, up through the slot in the pocket, until it is pulled
+      slotLeaf.current.visible = open > 0.01 && s < 0.245;
+      slotLeaf.current.scale.y = Math.max(0.001, open);
+      slotLeaf.current.position.y = PACK.T / 2 - 0.012 + open * 0.05;
+    }
     const p = pack.current;
     p.rotation.x = lerp(0.55 + Math.sin(t * 0.7) * 0.12 + my * 0.15, Math.PI / 2, face);
-    p.rotation.y = lerp(Math.sin(t * 0.45) * 0.55 + mx * 0.3, 0, face);
+    p.rotation.y = lerp(Math.sin(t * 0.45) * 0.55 + mx * 0.3, 0, face) + Math.PI * spin;
     p.rotation.z = lerp(-0.28, 0, face) - drop * 0.7;
     p.position.set(0, -drop * 8, -drop * 3);
     p.scale.setScalar(lerp(0.001, 1.15, face));
@@ -497,16 +439,19 @@ function Director() {
     const E = DESK.enter;
     const inRoom = d >= E;
     const leaf = paper.current;
-    leaf.visible = open > 0.02 && !inRoom;
+    // it slides out of the slot in the pocket: it starts as the strip showing there
+    const grow = ease(seg(s, 0.24, 0.29));
+    leaf.visible = s > 0.24 && !inRoom;
     rig.current.visible = !inRoom;
     const peel = Math.sin(out * Math.PI); // tilts while it is being pulled
-    leaf.position.set(0, lerp(0, 0.1, lit) + peel * 0.35, lerp(0.15, 1.25, out));
+    leaf.position.set(0, lerp(0, 0.1, lit) + peel * 0.35, lerp(0.22, 1.25, out));
     leaf.rotation.set(
       -peel * 0.55 + lerp(0, -0.2, tight) + Math.sin(t * 0.8) * 0.04 * out,
       lerp(0, 0.5, lit) + Math.sin(t * 0.5) * 0.03 * out,
       lerp(0, 0.02, out) + lerp(0, 0.3, lit) + Math.sin(t * 0.6) * 0.02 * out
     );
-    leaf.scale.setScalar(lerp(1, 1.12, out));
+    const sc = lerp(1, 1.12, out);
+    leaf.scale.set(sc, sc * lerp(0.08, 1, grow), sc);
     paperU.uRoll.value = roll;
     paperU.uTight.value = tight;
     paperU.uWave.value = out * (1 - roll);
@@ -588,7 +533,9 @@ function Director() {
   return (
     <>
       <group ref={rig}>
-        <Pack packRef={pack} lidRef={lid} />
+        <Suspense fallback={<group ref={pack} />}>
+          <Booklet packRef={pack} coverRef={cover} topRef={top} flapRef={flap} tabRef={tab} leafRef={slotLeaf} />
+        </Suspense>
         <Paper paperRef={paper} uniforms={paperU} />
         <group ref={hero}>
           <group ref={stage}>

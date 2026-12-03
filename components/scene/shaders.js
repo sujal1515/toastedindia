@@ -186,13 +186,14 @@ export const paperFrag = /* glsl */ `
     // the fold line down the middle of every interleaved leaf
     float crease = smoothstep(0.01, 0.0, abs(vUv.y - 0.5));
 
-    vec3 albedo = vec3(0.955, 0.93, 0.865);
+    // unbleached paper, as Toasted's leaves are
+    vec3 albedo = vec3(0.9, 0.82, 0.68);
     albedo *= 0.93 + 0.1 * fibre;
     albedo -= mottle * 0.035 + thin * 0.05 + crease * 0.07;
 
     // glossy gum strip along the top edge
     float gum = smoothstep(0.925, 0.94, vUv.y);
-    albedo = mix(albedo, vec3(0.9, 0.83, 0.68), gum * 0.55);
+    albedo = mix(albedo, vec3(0.86, 0.74, 0.55), gum * 0.55);
 
     // rolled cardboard filter tip
     float tip = smoothstep(0.2, 0.19, vUv.x) * uTight;
