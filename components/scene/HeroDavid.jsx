@@ -1,20 +1,18 @@
 "use client";
 
-// The hero's David, in liquid chrome.
+// The hero's David, in the heat-map colours of the brand.
 // He is a real mesh: the bust from the poster, given volume by public/hero/david-normal.webp
 // (rounded at his outline, swelling towards the middle, with the relief of his brows, nose,
 // lips and curls). The fine carving comes from the poster itself, so nothing about him changes:
 // looking straight on he lines up with the poster to the pixel, and the depth only shows as he
-// turns. He is shaded as polished chrome reflecting a studio in the brand colours:
-//   - a sharp chrome horizon, a big cream softbox up left, a coral strip on the right and a
-//     lavender one on the left, all slowly turning, so the reflections slide over him
-//   - the pointer is a light: the hotspot follows it across his face, and he turns to look
-//   - every few seconds a glint sweeps across him; a thin-film shimmer plays at his edges
-//   - his eyes stay red: glossy red enamel that smoulders
-//   - he pours in as molten metal from the bottom, and melts away as the hero scrolls off
+// turns. His colour is a gradient map (night, violet, magenta, coral, gold, cream) laid over the
+// poster's own light and shade, relit by the model, so the colours roll over his form as he moves:
+//   - a key light up left drifts with the pointer, and he turns to look at it
+//   - a soft cream sheen where the light glances off, a hot pink rim at his edges
+//   - every few seconds a warm glint sweeps across him
+//   - he pours in molten from the bottom, and melts away as the hero scrolls off
 // Behind him: a soft shadow and a coral glow lift him off the smoke, and two rows of giant type
-// slide past in opposite directions. He is pinned to the screen (lib/heroLayout.js) and sits
-// behind the 3D logo.
+// slide past in opposite directions. He is pinned to the screen (lib/heroLayout.js).
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
@@ -62,31 +60,20 @@ const frag = /* glsl */ `
   uniform float uFlat;
   uniform mat3 uRot;
   uniform vec2 uPtr;
-  uniform float uSpin;
   varying vec2 vUv;
   ${NOISE}
 
   float lumAt(vec2 uv, float bias){ return dot(texture2D(uMap, uv, bias).rgb, vec3(0.299, 0.587, 0.114)); }
-  float box(float dx, float dy, vec2 hs, float soft){
-    dx = mod(dx + 3.14159, 6.28318) - 3.14159;
-    return (1.0 - smoothstep(hs.x - soft, hs.x + soft, abs(dx))) * (1.0 - smoothstep(hs.y - soft, hs.y + soft, abs(dy)));
-  }
-
-  // the studio he reflects: brand purples, cream and coral
-  vec3 env(vec3 r){
-    float c = cos(uSpin), s = sin(uSpin);
-    r.xz = mat2(c, -s, s, c) * r.xz;
-    float el = r.y;
-    float az = atan(r.x, r.z);
-    float hz = el + 0.04 * sin(az * 2.0 + uTime * 0.35) + 0.05;
-    vec3 sky = mix(vec3(0.97, 0.96, 1.0), vec3(0.5, 0.47, 0.7), smoothstep(0.0, 0.9, hz));
-    vec3 ground = mix(vec3(0.07, 0.05, 0.12), vec3(0.36, 0.3, 0.46), smoothstep(-0.5, 0.0, hz));
-    vec3 col = mix(ground, sky, smoothstep(-0.012, 0.012, hz));
-    col += vec3(1.0, 0.97, 0.9) * exp(-pow(hz / 0.022, 2.0)) * 0.9;
-    col += vec3(1.0, 0.97, 0.92) * 1.9 * box(az + 0.8, el - 0.42, vec2(0.45, 0.2), 0.1);
-    col += vec3(1.0, 0.5, 0.38) * 0.85 * box(az - 1.3, el - 0.12, vec2(0.13, 0.75), 0.13);
-    col += vec3(0.62, 0.56, 1.0) * 0.7 * box(az + 1.75, el - 0.05, vec2(0.14, 0.6), 0.12);
-    return col;
+  // the heat map: night, violet, magenta, coral, gold, cream
+  vec3 heat(float t){
+    t = clamp(t, 0.0, 1.0) * 5.0;
+    vec3 c0 = vec3(0.051, 0.039, 0.086), c1 = vec3(0.227, 0.184, 0.561), c2 = vec3(0.761, 0.125, 0.478);
+    vec3 c3 = vec3(1.0, 0.302, 0.302), c4 = vec3(1.0, 0.824, 0.247), c5 = vec3(1.0, 0.965, 0.847);
+    if (t < 1.0) return mix(c0, c1, t);
+    if (t < 2.0) return mix(c1, c2, t - 1.0);
+    if (t < 3.0) return mix(c2, c3, t - 2.0);
+    if (t < 4.0) return mix(c3, c4, t - 3.0);
+    return mix(c4, c5, t - 4.0);
   }
 
   void main(){
@@ -121,33 +108,24 @@ const frag = /* glsl */ `
     vec3 V = vec3(0.0, 0.0, 1.0);
     vec3 R = reflect(-V, nv);
 
-    // --- chrome ---
-    vec3 col = env(R);
-    // the pointer is a light
-    vec3 Lp = normalize(vec3(uPtr.x * 0.9, uPtr.y * 0.7, 1.0));
-    col += vec3(1.0, 0.98, 0.94) * 1.3 * pow(max(dot(R, Lp), 0.0), 40.0);
-    float fres = pow(1.0 - max(dot(nv, V), 0.0), 3.0);
-    col *= mix(0.82, 1.08, fres);
-    // thin-film shimmer at the edges
-    col += (0.5 + 0.5 * cos(6.28318 * (fres * 1.4 + uTime * 0.05 + vec3(0.0, 0.33, 0.67)))) * fres * 0.3;
-    // the poster's own light and shade, so every crease and curl reads as it does there
-    float occ = mix(0.3, 1.0, smoothstep(0.03, 0.6, lum));
-    col *= occ;
-    col = mix(col, col * (0.55 + 0.8 * lum), 0.35);
-    // a glint sweeping across him every few seconds
+    // --- the heat map: the poster's light and shade, relit by the model ---
+    // the key light sits up left and drifts with the pointer
+    vec3 Lk = normalize(vec3(-0.55 + uPtr.x * 0.5, 0.55 + uPtr.y * 0.35, 0.75));
+    float ndl = dot(nv, Lk);
+    float shade = lum * (0.79 + 0.32 * ndl);
+    // a touch of extra crispness in the carving
+    shade += (lum - lumAt(vUv, 2.5)) * 0.3;
+    vec3 col = heat(pow(clamp(shade, 0.0, 1.0), 1.1));
+    // a soft cream sheen where the light glances off
+    col += vec3(1.0, 0.95, 0.85) * pow(max(dot(R, Lk), 0.0), 24.0) * 0.3;
+    // a hot pink rim at his edges
+    float fres = pow(1.0 - max(dot(nv, V), 0.0), 2.5);
+    col = mix(col, vec3(1.0, 0.3, 0.56), fres * 0.4);
+    // a warm glint sweeping across him every few seconds
     float ph = fract(uTime / 5.5);
     float pos = mix(-0.4, 1.6, smoothstep(0.0, 0.4, ph));
-    float band = exp(-pow((vUv.x * 0.75 + vUv.y * 0.55 + nv.x * 0.12 - pos) / 0.035, 2.0));
-    col += vec3(1.0, 0.98, 0.95) * band * 0.75 * (0.4 + 0.6 * occ);
-
-    // --- his red eyes: glossy enamel that smoulders ---
-    float red = smoothstep(0.07, 0.22, c.r - max(c.g, c.b));
-    vec3 eye = vec3(0.92, 0.07, 0.1) * (0.4 + 0.95 * lum) * (0.85 + 0.2 * sin(uTime * 1.9));
-    eye += env(R) * 0.16 + vec3(1.0, 0.3, 0.25) * 0.12;
-    col = mix(col, eye, red);
-
-    // gentle roll-off so the highlights stay creamy
-    col = col / (1.0 + col * 0.22) * 1.12;
+    float band = exp(-pow((vUv.x * 0.75 + vUv.y * 0.55 + nv.x * 0.12 - pos) / 0.04, 2.0));
+    col += vec3(1.0, 0.9, 0.7) * band * 0.3 * smoothstep(0.1, 0.5, lum);
 
     // molten edges
     col = mix(col, vec3(1.0, 0.62, 0.3) * 1.5, hot * 0.85);
@@ -156,7 +134,6 @@ const frag = /* glsl */ `
     // the poster cuts the top of his head flat: there he drifts up as smoke
     float wisp = noise(vec2(vUv.x * 11.0, uTime * 0.5)) * 0.6 + noise(vec2(vUv.x * 29.0 - uTime * 0.3, uTime * 0.8)) * 0.4;
     float top = smoothstep(1.0, 0.84, vUv.y + (wisp - 0.5) * 0.13);
-    col = mix(vec3(0.86, 0.83, 0.97), col, smoothstep(0.0, 0.85, top));
     a *= poured * kept * top;
     if (a < 0.02) discard;
     gl_FragColor = vec4(col, a);
@@ -246,7 +223,6 @@ export function HeroDavid() {
       uDist: { value: DZ },
       uRot: { value: new THREE.Matrix3() },
       uPtr: { value: new THREE.Vector2() },
-      uSpin: { value: 0 },
     }),
     [map, nrm]
   );
@@ -326,7 +302,6 @@ export function HeroDavid() {
     uniforms.uLeave.value = leave;
     uniforms.uRot.value.setFromMatrix4(m4.makeRotationFromQuaternion(q));
     uniforms.uPtr.value.set(lk.x, lk.y);
-    uniforms.uSpin.value = t * 0.12 + lk.x * 0.6;
 
     // the type behind him
     rows.current.forEach((row, i) => {

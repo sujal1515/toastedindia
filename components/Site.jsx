@@ -294,7 +294,8 @@ export default function Site() {
     const tl = gsap.timeline({ onComplete: () => lenisRef.current?.start() });
     tl.to(scroll, { intro: 1, duration: 1.8, ease: "power3.out" }, 0);
     tl.fromTo(".hb-bubble", { scale: 0, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.9, ease: "back.out(2.2)" }, 1.1);
-    tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.035, ease: "power4.out" }, 0.5)
+    tl.fromTo(".hero-card-wrap", { opacity: 0, y: 60, rotate: 8, scale: 0.9 }, { opacity: 1, y: 0, rotate: 0, scale: 1, duration: 1, ease: "back.out(1.5)" }, 0.3);
+    tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.03, ease: "power4.out" }, 0.55)
       .fromTo(".hero .fade", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, stagger: 0.08, ease: "power3.out" }, "-=0.6")
       .fromTo(".nav", { y: 0, yPercent: -120 }, { y: 0, yPercent: 0, duration: 0.8, ease: "power3.out" }, "-=0.9");
     return () => tl.kill();
@@ -382,23 +383,29 @@ export default function Site() {
 
       <main>
         {/* ---------- Hero ---------- */}
-        {/* Hero, after the brand poster: David on the left with his speech bubble, the 3D logo
-            on the right (drawn by the scene), the halftone purple behind, a few words, two ways in. */}
+        {/* Hero: the 3D heat-map David on the left with his speech bubble (drawn by the scene),
+            the halftone purple smoke behind, and a tilted cream card middle right. */}
         <section className="hero" id="top">
           <h1 className="sr-only">Toasted: rolling papers with a whole personality</h1>
           {/* David is drawn by the scene (components/scene/HeroDavid.jsx): printed in halftone,
               developing into the photo, with an x-ray lens on the pointer. His bubble lives here. */}
           <SpeechBubble />
           <div className="hero-inner">
+            {/* the card: a cream sticker, tilted, middle right (it carries the logo) */}
             <div className="hero-copy">
-              <p className="hero-tag"><Letters text="Rolling papers!" /></p>
-              <p className="hero-sub fade">Ultra thin <i>✦</i> chemical free <i>✦</i> rolled in India</p>
-              <div className="hero-actions fade">
-                <a className="hero-cta" href="#mood" onClick={jump("#mood")}>
-                  <span>Start the ritual</span>
-                  <i aria-hidden="true">↓</i>
-                </a>
-                <a className="hero-link" href="#drop" onClick={jump("#drop")}>Shop the drop</a>
+              <div className="hero-card-wrap">
+                <div className="hero-card">
+                  <span className="hero-card-logo" role="img" aria-label="Toasted" />
+                  <p className="hero-card-title">
+                    <span><Letters text="One head." /></span>
+                    <span><Letters text="Eight moods." /></span>
+                  </p>
+                  <p className="hero-card-sub fade">Five papers, two trays, zero chill. Pick a colourway and roll with it.</p>
+                  <a className="hero-card-cta fade" href="#drop" onClick={jump("#drop")}>
+                    <span>Shop the drop</span>
+                    <i aria-hidden="true">→</i>
+                  </a>
+                </div>
               </div>
             </div>
             <a className="hero-scroll fade" href="#mood" onClick={jump("#mood")} aria-label="Scroll down">

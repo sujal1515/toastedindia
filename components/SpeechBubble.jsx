@@ -29,11 +29,12 @@ export default function SpeechBubble() {
         x = w - bw - 14;
         y = L.top + 0.02 * L.bh;
       } else {
-        // beside his head, the tail just touching the curls (as on the poster); a little
-        // smaller on squarer screens, where the logo is closer
-        bw = (w / h < 1.6 ? 0.38 : 0.46) * L.bw;
+        // beside the top of his head, the tail just touching the curls (as on the poster), above
+        // the card; a little smaller and higher on squarer screens, where the card is closer
+        const compact = w / h < 1.6;
+        bw = 0.36 * L.bw;
         x = L.left + 0.95 * L.bw;
-        y = L.top + 0.13 * L.bh;
+        y = L.top - (compact ? 0.1 : 0.05) * L.bh;
         // keep it on screen and clear of the header
         x = Math.min(x, w - bw - 16);
         y = Math.max(y, 96);
