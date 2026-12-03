@@ -13,6 +13,7 @@ import { DeskRoom, roomCamera } from "./Desk";
 import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
 import { HeroDavid } from "./HeroDavid";
+import { ThinkerBust } from "./ThinkerBust";
 import {
   bgVert, bgFrag, paperVert, paperFrag, smokeVert, smokeFrag, logoVert, logoFrag, veilVert, veilFrag,
 } from "./shaders";
@@ -713,6 +714,7 @@ export default function Scene() {
       <Director />
       <Suspense fallback={null}>
         <HeroDavid />
+        <ThinkerBust />
       </Suspense>
       <DeskRoom />
       <SmokeVeil />

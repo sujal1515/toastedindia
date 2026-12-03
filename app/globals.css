@@ -436,6 +436,7 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .hc-paper { position: absolute; left: -56px; top: -56px; width: calc(100% + 112px); height: calc(100% + 112px); pointer-events: none; }
 .hc-content { position: relative; }
 .hc-hole { position: absolute; width: 2px; height: 2px; margin: -1px 0 0 -1px; pointer-events: none; }
+.hero-smoke { position: fixed; inset: 0; z-index: 6; width: 100%; height: 100%; pointer-events: none; visibility: hidden; }
 .hc-chains { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
 .hero-copy { z-index: 1; }
 .hero-card-logo {
@@ -1220,38 +1221,31 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .thinker { position: relative; height: 320vh; }
 .tk { isolation: isolate; --line: rgba(246, 240, 220, 0.14); }
 
-/* a soft warm light behind the bust */
-.tk-glow {
-  position: absolute; left: 50%; bottom: -12svh; z-index: 0; width: min(980px, 92vw); aspect-ratio: 1; translate: -50% 0; pointer-events: none;
-  background: radial-gradient(circle, rgba(255, 140, 90, 0.16) 0, rgba(120, 90, 220, 0.14) 34%, transparent 64%);
-}
-
-/* the bust */
+/* his box, on the right: the scene draws the 3D bust in it (components/scene/ThinkerBust.jsx) */
 .tk-bust {
-  position: absolute; left: 50%; bottom: 0; z-index: 2; translate: -50% 0;
-  height: min(80svh, 38vw * 1.273); aspect-ratio: 1100 / 1400;
+  position: absolute; right: 5vw; bottom: 0; z-index: 2; pointer-events: none;
+  height: min(88svh, 46vw * 1.273); aspect-ratio: 1100 / 1400;
 }
-.tk-bust-in {
-  position: absolute; inset: 0;
-  transform: perspective(1400px) rotateY(calc(var(--px, 0) * 7deg)) rotateX(calc(var(--py, 0) * -4deg));
-  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
-  filter: drop-shadow(0 40px 60px rgba(0, 0, 0, 0.45));
-}
-.tk-bust img {
-  display: block; width: 100%; height: 100%; user-select: none;
-  -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent); mask-image: linear-gradient(to bottom, #000 82%, transparent);
-}
+/* the glow on the ember, placed by the bust as he turns */
 .tk-ember {
-  position: absolute; width: 4.4%; aspect-ratio: 1; margin: -2.2% 0 0 -2.2%; border-radius: 50%;
+  position: absolute; left: 0; top: 0; z-index: 3; aspect-ratio: 1; border-radius: 50%; opacity: 0; pointer-events: none;
   background: radial-gradient(circle, #fff3c4 0%, #ffb347 30%, rgba(255, 90, 30, 0.6) 56%, rgba(255, 60, 20, 0) 72%);
-  mix-blend-mode: screen; scale: calc(1 + var(--tp, 0) * 0.8);
+  mix-blend-mode: screen;
+}
+.tk-ember::after {
+  content: ""; position: absolute; inset: -60%; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 140, 60, 0.35), transparent 65%);
+  scale: calc(1 + var(--tp, 0) * 0.8);
   animation: tkEmber 1.6s ease-in-out infinite;
 }
-@keyframes tkEmber { 0%, 100% { filter: brightness(1); } 40% { filter: brightness(0.7); } 70% { filter: brightness(1.3); } }
+@keyframes tkEmber { 0%, 100% { opacity: 1; } 40% { opacity: 0.6; } 70% { opacity: 1; } }
 .tk-smoke { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
 
-/* left: the line */
-.tk-copy { position: absolute; left: var(--pad); top: 50%; z-index: 4; width: min(28vw, 420px); translate: 0 -50%; }
+/* left: the line, the way in, and one slow thought */
+.tk-left {
+  position: absolute; left: var(--pad); top: 0; bottom: 0; z-index: 4; width: min(40vw, 500px);
+  display: flex; flex-direction: column; justify-content: center; gap: clamp(32px, 6svh, 56px); padding: 96px 0 40px;
+}
 .tk-kicker {
   display: flex; align-items: center; gap: 12px;
   font-size: 11px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(246, 240, 220, 0.6);
@@ -1259,10 +1253,10 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .tk-kicker span { padding: 4px 9px; border: 1px solid rgba(255, 77, 77, 0.55); border-radius: 999px; color: var(--coral); letter-spacing: 0.14em; }
 .tk-title {
   display: grid; margin-top: 22px;
-  font-family: var(--font-serif); font-weight: 400; font-size: clamp(40px, 5vw, 84px); line-height: 0.98; letter-spacing: -0.02em; color: var(--cream);
+  font-family: var(--font-serif); font-weight: 400; font-size: clamp(40px, 5.2vw, 88px); line-height: 0.98; letter-spacing: -0.02em; color: var(--cream);
 }
 .tk-title em { color: #ff7a5c; }
-.tk-body { margin-top: 22px; max-width: 36ch; font-size: 15px; line-height: 1.6; color: rgba(246, 240, 220, 0.68); }
+.tk-body { margin-top: 22px; max-width: 36ch; font-size: 15px; line-height: 1.6; color: rgba(246, 240, 220, 0.62); }
 .tk-cta { display: flex; align-items: center; gap: 22px; margin-top: 30px; }
 .tk-btn {
   display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 999px; white-space: nowrap;
@@ -1275,58 +1269,48 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .tk-link { white-space: nowrap; padding-bottom: 3px; border-bottom: 1px solid rgba(246, 240, 220, 0.35); color: var(--cream); font-size: 13px; font-weight: 700; text-decoration: none; transition: border-color 0.25s; }
 .tk-link:hover { border-color: var(--coral); }
 
-/* right: slow thoughts, and what is in every pack */
-.tk-side { position: absolute; right: var(--pad); top: 50%; z-index: 4; width: min(26vw, 360px); translate: 0 -50%; }
-.tk-side-head {
-  display: flex; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid var(--line);
-  font-size: 11px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(246, 240, 220, 0.6);
+.tk-thought { max-width: 380px; padding-top: 18px; border-top: 1px solid var(--line); }
+.tk-thought-head {
+  display: flex; justify-content: space-between;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(246, 240, 220, 0.5);
 }
 .tk-count { letter-spacing: 0.12em; }
 .tk-count b { color: var(--cream); }
-.tk-thoughts { display: grid; margin-top: 24px; }
+.tk-thoughts { display: grid; margin-top: 16px; }
 .tk-thoughts blockquote {
-  grid-area: 1 / 1; opacity: 0; translate: 0 18px; filter: blur(6px); pointer-events: none;
+  grid-area: 1 / 1; opacity: 0; translate: 0 14px; filter: blur(6px); pointer-events: none;
   transition: opacity 0.6s ease, translate 0.6s ease, filter 0.6s ease;
 }
 .tk-thoughts blockquote.on { opacity: 1; translate: 0 0; filter: none; }
-.tk-thoughts blockquote.past { translate: 0 -18px; }
-.tk-thoughts p { font-family: var(--font-serif); font-size: clamp(22px, 2vw, 30px); line-height: 1.18; color: var(--cream); }
-.tk-thoughts cite { display: block; margin-top: 14px; font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--coral); }
-.tk-bar { height: 2px; margin-top: 26px; background: var(--line); }
+.tk-thoughts blockquote.past { translate: 0 -14px; }
+.tk-thoughts p { font-family: var(--font-serif); font-size: clamp(19px, 1.6vw, 24px); line-height: 1.22; color: var(--cream); }
+.tk-thoughts cite { display: block; margin-top: 10px; font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--coral); }
+.tk-bar { height: 2px; margin-top: 18px; background: var(--line); }
 .tk-bar i { display: block; height: 100%; background: var(--coral); transform: scaleX(var(--tp, 0)); transform-origin: 0 50%; }
-.tk-facts { margin-top: 36px; list-style: none; }
-.tk-facts li { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line); font-size: 13px; }
-.tk-facts b { color: var(--cream); }
-.tk-facts span { color: rgba(246, 240, 220, 0.55); text-align: right; }
 
-/* short landscape screens: fewer lines, so both columns clear the header */
+/* short landscape screens: fewer lines */
 @media (min-aspect-ratio: 5/4) and (max-height: 700px) {
-  .tk-copy, .tk-side { top: calc(50% + 30px); }
-  .tk-title { margin-top: 14px; font-size: clamp(32px, 4.4vw, 64px); }
-  .tk-body { margin-top: 14px; font-size: 13px; line-height: 1.5; }
+  .tk-left { gap: 26px; padding-top: 84px; }
+  .tk-title { margin-top: 14px; font-size: clamp(32px, 4.6vw, 64px); }
+  .tk-body { display: none; }
   .tk-cta { margin-top: 20px; gap: 16px; }
   .tk-btn { padding: 11px 16px; font-size: 12px; }
-  .tk-thoughts p { font-size: clamp(18px, 1.8vw, 26px); }
-  .tk-facts { display: none; }
 }
 @media (min-aspect-ratio: 5/4) and (max-width: 860px) {
   .tk-body { display: none; }
 }
+/* tall screens: the title up top, the bust in the middle, the thought at the bottom */
 @media (max-aspect-ratio: 5/4) {
   .thinker { height: 280vh; }
-  .tk-copy { left: var(--pad); right: var(--pad); top: 84px; width: auto; translate: none; text-align: center; }
+  .tk-left { left: var(--pad); right: var(--pad); width: auto; justify-content: space-between; padding: 84px 0 4svh; text-align: center; }
   .tk-kicker { justify-content: center; }
   .tk-title { justify-items: center; margin-top: 14px; font-size: clamp(34px, 10vw, 52px); }
-  .tk-body, .tk-cta, .tk-facts { display: none; }
-  /* below the title, whatever the screen: its top stays under 250px */
-  .tk-bust { bottom: 22svh; height: min(48svh, 86vw * 1.273, 78svh - 250px); }
-  .tk-side { left: var(--pad); right: var(--pad); top: auto; bottom: 4svh; width: auto; translate: none; text-align: center; }
-  .tk-thoughts { margin-top: 16px; }
-  .tk-thoughts p { font-size: clamp(18px, 5vw, 22px); }
-  .tk-thoughts cite { margin-top: 10px; }
-  .tk-bar { margin-top: 18px; }
+  .tk-body, .tk-cta { display: none; }
+  .tk-bust { left: 50%; right: auto; translate: -50% 0; bottom: 22svh; height: min(48svh, 86vw * 1.273, 78svh - 250px); }
+  .tk-thought { max-width: none; border-top: 0; padding-top: 0; }
+  .tk-thought-head { justify-content: center; gap: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tk-ember { animation: none; }
+  .tk-ember::after { animation: none; }
   .tk-thoughts blockquote { transition: none; }
 }

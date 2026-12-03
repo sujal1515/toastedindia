@@ -1,10 +1,11 @@
 "use client";
 
-// The hero card: a sheet of crumpled parchment, burnt away on every side, its edges still glowing,
+// The hero card: a Toasted rolling paper (near white, the TOASTED watermark in rows, a gum strip
+// along the top, a soft fold), burnt away on every side, its edges still glowing,
 // hanging from two silver chains that come down from above the screen and pass through holes
 // punched in its top corners (each hole has a steel grommet).
-//   - The paper is drawn by WebGL (two passes): once per size, the paper itself (tone, fibres,
-//     crumples lit from the top left, the scorch from tan to brown to char, ash flakes) with its
+//   - The paper is drawn by WebGL (two passes): once per size, the paper itself (fibres, laid
+//     lines, watermark, gum, fold, gentle wrinkles, the scorch from tan to brown to char, ash) with its
 //     burnt outline stored as a distance; then every frame, the live embers along that outline,
 //     their glow, the soft shadow, and the holes.
 //   - The chains are drawn link by link on a 2D canvas from metal sprites (face-on rings and
@@ -42,6 +43,9 @@ const PAPER = /* glsl */ `
   uniform float uSeed;
   uniform vec4 uHoles;
   uniform float uHoleR;
+  uniform sampler2D uWm;
+  uniform float uWmOn;
+  uniform vec2 uWmTile;
   ${NOISE}
   float sdBox(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
   vec2 hash2(vec2 p){ return vec2(hash(p), hash(p + 19.19)); }
@@ -77,21 +81,42 @@ const PAPER = /* glsl */ `
     float near = min(length(p - uHoles.xy), length(p - uHoles.zw));
     d = min(d, mix(d, -18.0 * uDpr, smoothstep(uHoleR * 7.0, uHoleR * 2.5, near)));
 
-    // parchment: uneven tone, fibres, crumples lit from the top left
-    vec3 paper = mix(vec3(0.93, 0.85, 0.68), vec3(0.8, 0.64, 0.42), smoothstep(0.25, 0.85, fbm(q / 170.0)));
-    paper *= 0.95 + 0.07 * noise(q / 2.2) + 0.04 * noise(vec2(q.x / 1.5, q.y / 9.0));
-    vec3 fa = facets(q / 64.0 + fbm(q / 50.0) * 0.6);
-    vec3 fb = facets(q / 23.0 + 5.3);
-    vec3 nn = normalize(vec3(fa.xy * 0.32 + fb.xy * 0.13, 1.0));
+    // a Toasted rolling paper: thin and near white, with fibre streaks along it, the fine laid
+    // lines of the mould, the TOASTED watermark in staggered rows, a gum strip along the top and
+    // a soft fold across the middle
+    vec2 cp = (p - c) / uDpr;       // css px from the card's centre, y up
+    vec2 hb = b / uDpr;             // the card's half size, css px
+    float ty = hb.y - cp.y;         // css px down from the card's top edge
+    vec3 paper = vec3(0.985, 0.968, 0.935) * (0.985 + 0.025 * fbm(q / 140.0));
+    float streak = noise(vec2(q.x / 42.0, q.y / 1.2)) * 0.6 + noise(vec2(q.x / 110.0, q.y / 3.0)) * 0.4;
+    paper *= 0.972 + 0.04 * streak;
+    paper *= 1.0 - 0.014 * smoothstep(0.55, 1.0, sin(q.y * 2.1) * 0.5 + 0.5);
+    paper *= 1.0 - 0.01 * smoothstep(0.93, 1.0, sin(q.x * 0.205) * 0.5 + 0.5);
+    // the watermark
+    float an = -0.15;
+    vec2 wq = mat2(cos(an), sin(an), -sin(an), cos(an)) * (cp + vec2(0.0, 18.0)) / uWmTile;
+    float wm = texture2D(uWm, wq).a * uWmOn;
+    paper = mix(paper, vec3(0.95, 0.5, 0.5), wm * 0.24);
+    // the gum strip, a touch yellower and glossy, with a fine line where it ends
+    float gumH = clamp(hb.y * 0.42, 44.0, 76.0);
+    float gum = smoothstep(gumH + 1.2, gumH - 1.2, ty);
+    paper = mix(paper, paper * vec3(0.98, 0.87, 0.76), gum * 0.85);
+    paper += gum * vec3(0.04) * smoothstep(0.55, 0.9, noise(vec2(q.x / 30.0, q.y / 3.0)));
+    paper *= 1.0 - 0.1 * exp(-pow((ty - gumH) / 1.1, 2.0));
+    // soft wrinkles (thin paper: gentle)
+    vec3 fa = facets(q / 70.0 + fbm(q / 50.0) * 0.6);
+    vec3 nn = normalize(vec3(fa.xy * 0.12, 1.0));
     float lit = dot(nn, normalize(vec3(-0.5, 0.6, 0.65)));
-    paper *= 0.7 + 0.42 * lit;
-    // the creases: a fine dark line, a touch of light on one side
-    paper *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.05, fa.z)) - 0.08 * (1.0 - smoothstep(0.0, 0.05, fb.z));
-    // old stains
-    paper = mix(paper, paper * vec3(0.82, 0.68, 0.48), smoothstep(0.66, 0.86, fbm(q / 60.0 + 31.0)) * 0.55);
+    paper *= 0.9 + 0.14 * lit;
+    paper *= 1.0 - 0.05 * (1.0 - smoothstep(0.0, 0.04, fa.z));
+    // the fold: a crease with a sliver of light under it, the half above in a little shade
+    float fy = ty - hb.y * 1.12;
+    paper *= 1.0 - 0.07 * exp(-pow(fy / 1.0, 2.0)) - 0.045 * smoothstep(0.0, 70.0, -fy) * smoothstep(-160.0, -40.0, fy);
+    paper += 0.025 * exp(-pow((fy - 2.2) / 1.4, 2.0));
 
     // the scorch: tan, brown, then char at the edge, with grey ash flakes
-    float w = (34.0 + 40.0 * fbm(q / 38.0 + 7.0)) * uDpr;
+    // (thin paper: the scorch is narrow)
+    float w = (16.0 + 22.0 * fbm(q / 38.0 + 7.0)) * uDpr;
     float t = clamp((d + w) / w, 0.0, 1.0);
     vec3 col = mix(paper, paper * vec3(0.8, 0.6, 0.38), smoothstep(0.0, 0.5, t));
     col = mix(col, vec3(0.36, 0.2, 0.08), smoothstep(0.45, 0.8, t));
@@ -225,7 +250,29 @@ function paperRenderer(canvas) {
   let dpr = 1;
   let holes = [0, 0, 0, 0];
   let holeR = 6;
+  // the watermark tile: two logos, staggered, so the rows repeat offset by half
+  const wmTex = gl.createTexture();
+  let wmOn = 0;
   return {
+    watermark(img) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const x = c.getContext("2d");
+      const lw = 118;
+      const lh = (lw * img.height) / img.width;
+      x.drawImage(img, 64 - lw / 2, 64 - lh / 2, lw, lh);
+      x.drawImage(img, 192 - lw / 2, 192 - lh / 2, lw, lh);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, wmTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach((k) => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR));
+      [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((k) => gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT));
+      gl.activeTexture(gl.TEXTURE0);
+      wmOn = 1;
+      if (W) this.build(W, H, dpr, holes, holeR);
+    },
     build(w, h, d, hs, hr) {
       W = w;
       H = h;
@@ -246,6 +293,12 @@ function paperRenderer(canvas) {
       gl.uniform1f(paper.loc.uSeed, seed);
       gl.uniform4f(paper.loc.uHoles, ...holes);
       gl.uniform1f(paper.loc.uHoleR, holeR);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, wmTex);
+      gl.uniform1i(paper.loc.uWm, 1);
+      gl.uniform1f(paper.loc.uWmOn, wmOn);
+      gl.uniform2f(paper.loc.uWmTile, 210, 210);
+      gl.activeTexture(gl.TEXTURE0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     },
@@ -435,6 +488,9 @@ export default function BurntCard({ children }) {
       S = { len, pitch: len - t * 1.9, face: linkSprite(len, len * 0.56, t, true, dpr), edge: linkSprite(len, len * 0.56, t, false, dpr) };
     };
     size();
+    const wm = new Image();
+    wm.onload = () => R?.watermark(wm);
+    wm.src = "/logo-letters.png";
     const ro = new ResizeObserver(size);
     ro.observe(cardEl);
     ro.observe(chainEl);

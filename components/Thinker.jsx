@@ -1,29 +1,31 @@
 "use client";
 
-// "The thinker": the section after the hero, pinned while you scroll. A marble bust with a
-// lit joint, in the middle of the smoke. Its ember glows and breathes, and real smoke curls up
-// off it. On the left, the line and the way to the papers; on the right, a few slow thoughts
-// that turn over as you scroll, and what is in every pack. Clean, quiet, lots of room.
+// "The thinker": the section after the hero, pinned while you scroll. A marble bust with a lit
+// joint, on the right, drawn as a 3D model by the scene (components/scene/ThinkerBust.jsx; this
+// section only lays out his box, .tk-bust). He condenses out of the smoke that rolls in between
+// the hero and this section (components/HeroSmoke.jsx). His ember glows and breathes, and real
+// smoke curls up off it. On the left, kept quiet: the line, the way to the papers, and one slow
+// thought at a time that turns over as you scroll.
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { think } from "@/lib/store";
 
-// where the ember sits on the bust image (fractions of its width and height)
-const EMBER = { x: 0.2218, y: 0.63 };
 const THOUGHTS = [
   { q: "Grateful for where I am at. Excited for where I’m going.", by: "Herbal Communication" },
   { q: "Don’t chase. Attract. What is yours will find you.", by: "Toasted Blues" },
   { q: "Tired, but I have goals.", by: "Midnight Munchies" },
   { q: "Chai on a rainy day. One puff at a time.", by: "Bombay Blaze" },
 ];
-const FACTS = [
-  ["Ultra thin", "Burns slow and even"],
-  ["Chemical free", "Nothing but paper"],
-  ["32 leaves & tips", "In every pack"],
-];
 
-// Smoke: soft puffs that swell, curl and fade as they rise off the ember.
-function startSmoke(canvas, stage, emberEl, heat) {
+const smooth = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+// Smoke: soft puffs that swell, curl and fade as they rise off the ember. The ember's place on
+// screen comes from the 3D bust, so the smoke stays on it as he turns.
+function startSmoke(canvas, stage, emberEl) {
   const ctx = canvas.getContext("2d");
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   const puff = document.createElement("canvas");
@@ -61,12 +63,19 @@ function startSmoke(canvas, stage, emberEl, heat) {
     last = now;
     if (!visible || document.hidden) return;
     const sr = stage.getBoundingClientRect();
-    const er = emberEl.getBoundingClientRect();
-    const ex = er.left + er.width / 2 - sr.left;
-    const ey = er.top + er.height / 2 - sr.top;
-    const s = er.width / 12; // smoke scales with the bust
-    const h = heat.current;
-    acc += dt * (4 + 10 * h);
+    const E = think.ember;
+    const lit = E.on ? smooth(0.15, 0.6, think.show) : 0;
+    const ex = E.x - sr.left;
+    const ey = E.y - sr.top;
+    const ew = E.w * 0.044;
+    // the glow on the ember itself
+    emberEl.style.opacity = lit.toFixed(3);
+    if (lit > 0) emberEl.style.transform = `translate3d(${(ex - ew / 2).toFixed(1)}px, ${(ey - ew / 2).toFixed(1)}px, 0)`;
+    emberEl.style.width = `${ew.toFixed(1)}px`;
+
+    const s = ew / 12; // smoke scales with the bust
+    const h = think.heat;
+    acc += dt * (4 + 10 * h) * lit;
     while (acc > 1 && parts.length < 120) {
       acc -= 1;
       parts.push({ x: ex, y: ey, vx: (-6 - Math.random() * 8) * s, vy: -(22 + Math.random() * 24 + h * 20) * s, r: (3 + Math.random() * 3) * s, life: 0, max: 3 + Math.random() * 2.5, ph: Math.random() * 6.28, a: 0.45 + h * 0.4 });
@@ -104,22 +113,34 @@ export default function Thinker({ jump }) {
   const stage = useRef(null);
   const ember = useRef(null);
   const smoke = useRef(null);
-  const heat = useRef(0.3);
   const [n, setN] = useState(0);
 
-  useEffect(() => smoke.current && startSmoke(smoke.current, stage.current, ember.current, heat), []);
+  useEffect(() => smoke.current && startSmoke(smoke.current, stage.current, ember.current), []);
 
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
     const q = gsap.utils.selector(root);
     let cur = 0;
     const ctx = gsap.context(() => {
-      // everything settles in as the section scrolls up
+      // the smoke between the hero and here: it rolls in as the hero leaves, fills the screen,
+      // then lifts, and the thinker condenses out of it, then the words settle in
+      const veil = { trigger: root.current, start: "top bottom", end: "top -30%" };
+      ScrollTrigger.create({
+        ...veil,
+        onUpdate: (self) => {
+          think.veil = self.progress;
+          think.show = smooth(0.5, 0.97, self.progress);
+        },
+        onRefresh: (self) => {
+          think.veil = self.progress;
+          think.show = smooth(0.5, 0.97, self.progress);
+        },
+      });
       gsap
-        .timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: root.current, start: "top 85%", end: "top top", scrub: 0.6 } })
-        .fromTo(q(".tk-bust"), { yPercent: 16, opacity: 0, scale: 0.94 }, { yPercent: 0, opacity: 1, scale: 1 }, 0)
-        .fromTo(q(".tk-copy > *"), { y: 40, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.06 }, 0.25)
-        .fromTo(q(".tk-side > *"), { y: 40, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.06 }, 0.35);
+        .timeline({ defaults: { ease: "power2.out" }, scrollTrigger: { ...veil, scrub: 0.6 } })
+        .fromTo(q(".tk-copy > *"), { y: 36, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.05, duration: 0.2 }, 0.62)
+        .fromTo(q(".tk-thought"), { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.2 }, 0.8)
+        .set({}, {}, 1);
       // the thoughts turn over, and the ember burns hotter, as you scroll through
       ScrollTrigger.create({
         trigger: root.current,
@@ -128,7 +149,7 @@ export default function Thinker({ jump }) {
         onUpdate: (self) => {
           const p = self.progress;
           stage.current.style.setProperty("--tp", p.toFixed(4));
-          heat.current = 0.3 + 0.7 * p;
+          think.heat = 0.3 + 0.7 * p;
           const k = Math.min(THOUGHTS.length - 1, Math.floor(p * THOUGHTS.length * 0.999));
           if (k !== cur) {
             cur = k;
@@ -143,61 +164,50 @@ export default function Thinker({ jump }) {
   return (
     <section className="thinker" id="thinker" ref={root} aria-label="The thinker">
       <div className="sticky tk" ref={stage}>
-        <div className="tk-glow" aria-hidden="true" />
-
-        <div className="tk-bust" aria-hidden="true">
-          <div className="tk-bust-in">
-            <img src="/hero/thinker-joint.webp" alt="" draggable="false" />
-            <i className="tk-ember" ref={ember} style={{ left: `${EMBER.x * 100}%`, top: `${EMBER.y * 100}%` }} />
-          </div>
-        </div>
+        {/* his box: the scene draws him here */}
+        <div className="tk-bust" aria-hidden="true" />
+        <i className="tk-ember" ref={ember} aria-hidden="true" />
         <canvas className="tk-smoke" ref={smoke} aria-hidden="true" />
 
-        <div className="tk-copy">
-          <p className="tk-kicker">
-            <span>N° 02</span> The thinker
-          </p>
-          <h2 className="tk-title">
-            <span>Light up.</span>
-            <em>Think slow.</em>
-          </h2>
-          <p className="tk-body">Ultra-thin, chemical-free papers for the moments that don’t need rushing. Roll one, sit back, let the big thoughts arrive.</p>
-          <div className="tk-cta">
-            <a className="tk-btn" href="#drop" onClick={jump ? jump("#drop") : undefined}>
-              Find your paper <i aria-hidden="true">→</i>
-            </a>
-            <a className="tk-link" href="#story" onClick={jump ? jump("#story") : undefined}>
-              The ritual
-            </a>
+        <div className="tk-left">
+          <div className="tk-copy">
+            <p className="tk-kicker">
+              <span>N° 02</span> The thinker
+            </p>
+            <h2 className="tk-title">
+              <span>Light up.</span>
+              <em>Think slow.</em>
+            </h2>
+            <p className="tk-body">Ultra-thin, chemical-free papers for the moments that don’t need rushing. Roll one, sit back, let the big thoughts arrive.</p>
+            <div className="tk-cta">
+              <a className="tk-btn" href="#drop" onClick={jump ? jump("#drop") : undefined}>
+                Find your paper <i aria-hidden="true">→</i>
+              </a>
+              <a className="tk-link" href="#story" onClick={jump ? jump("#story") : undefined}>
+                The ritual
+              </a>
+            </div>
           </div>
-        </div>
 
-        <div className="tk-side">
-          <p className="tk-side-head">
-            <span>Slow thoughts</span>
-            <span className="tk-count" aria-hidden="true">
-              <b>{String(n + 1).padStart(2, "0")}</b> / {String(THOUGHTS.length).padStart(2, "0")}
-            </span>
-          </p>
-          <div className="tk-thoughts">
-            {THOUGHTS.map((t, i) => (
-              <blockquote key={t.by} className={i === n ? "on" : i < n ? "past" : undefined} aria-hidden={i !== n}>
-                <p>{t.q}</p>
-                <cite>— {t.by}</cite>
-              </blockquote>
-            ))}
+          <div className="tk-thought">
+            <p className="tk-thought-head">
+              <span>Slow thoughts</span>
+              <span className="tk-count" aria-hidden="true">
+                <b>{String(n + 1).padStart(2, "0")}</b> / {String(THOUGHTS.length).padStart(2, "0")}
+              </span>
+            </p>
+            <div className="tk-thoughts">
+              {THOUGHTS.map((t, i) => (
+                <blockquote key={t.by} className={i === n ? "on" : i < n ? "past" : undefined} aria-hidden={i !== n}>
+                  <p>{t.q}</p>
+                  <cite>— {t.by}</cite>
+                </blockquote>
+              ))}
+            </div>
+            <div className="tk-bar" aria-hidden="true">
+              <i />
+            </div>
           </div>
-          <div className="tk-bar" aria-hidden="true">
-            <i />
-          </div>
-          <ul className="tk-facts">
-            {FACTS.map(([a, b]) => (
-              <li key={a}>
-                <b>{a}</b>
-                <span>{b}</span>
-              </li>
-            ))}
-          </ul>
         </div>
       </div>
     </section>

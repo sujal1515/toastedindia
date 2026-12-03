@@ -14,6 +14,7 @@ import { PackBuy, OrderSheet, useBagCount } from "./Order";
 import PaperMenu from "./PaperMenu";
 import Footer from "./Footer";
 import Thinker from "./Thinker";
+import HeroSmoke from "./HeroSmoke";
 import BurntCard from "./BurntCard";
 import SpeechBubble from "./SpeechBubble";
 import { cart, useCart } from "@/lib/cart";
@@ -386,20 +387,21 @@ export default function Site() {
       <main>
         {/* ---------- Hero ---------- */}
         {/* Hero: the 3D heat-map David on the left with his speech bubble, the violet smoke
-            behind, and a burnt card hanging on silver chains middle right. */}
+            behind, and a burnt Toasted rolling paper hanging on silver chains middle right. */}
         <section className="hero" id="top">
           <h1 className="sr-only">Toasted: rolling papers with a whole personality</h1>
           {/* David is drawn by the scene (components/scene/HeroDavid.jsx). His bubble lives here. */}
           <SpeechBubble />
           <div className="hero-inner">
-            {/* the card: burnt parchment hanging on two chains, middle right (it carries the logo) */}
+            {/* the card: a Toasted rolling paper, burnt at every edge, hanging on two chains,
+                middle right (it carries the logo) */}
             <BurntCard>
                   <span className="hero-card-logo" role="img" aria-label="Toasted" />
                   <p className="hero-card-title">
                     <span><Letters text="One head." /></span>
                     <span><Letters text="Eight moods." /></span>
                   </p>
-                  <p className="hero-card-sub fade">Five papers, two trays, zero chill. Pick a colourway and roll with it.</p>
+                  <p className="hero-card-sub fade">Three papers, two trays, zero chill. Pick a colourway and roll with it.</p>
                   <a className="hero-card-cta fade" href="#drop" onClick={jump("#drop")}>
                     <span>Shop the drop</span>
                     <i aria-hidden="true">→</i>
@@ -411,6 +413,9 @@ export default function Site() {
             </a>
           </div>
         </section>
+
+        {/* smoke rolls in as the hero leaves, and the thinker appears out of it */}
+        <HeroSmoke />
 
         {/* ---------- The thinker: between the hero and the paper box ---------- */}
         <Thinker jump={jump} />
