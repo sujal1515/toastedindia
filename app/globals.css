@@ -1293,3 +1293,11 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
   .tk-ember::after { animation: none; }
   .tk-story p, .tk-story i, .tk-story li { transition: none; }
 }
+
+/* Short all-caps labels in the retro Mundial cut (letters and digits only; anything else falls
+   back to the text face) */
+.eyebrow, .desk-step-sub, .desk-card-n, .panel-n, .ft-kicker, .tk-head, .tk-story i, .packbuy-label {
+  font-family: var(--font-label), var(--font-body), sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+}
