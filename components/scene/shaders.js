@@ -29,13 +29,12 @@ export const bgFrag = /* glsl */ `
   uniform float uTime;
   uniform float uAspect;
   uniform float uWarp;
-  uniform float uHero;   // 1 through the hero and the mood section, fades as the story starts
-  uniform vec2 uCenter;  // where the vortex sits (behind David's head, then centre stage)
+  uniform float uHero;   // 1 through the hero and the thinker section, fades as the story starts
+  uniform vec2 uCenter;  // where the vortex sits (behind David's head, then behind the thinker)
   uniform vec2 uMouse;
   uniform vec3 uDeep;
   uniform vec3 uMid;
   uniform vec3 uHot;
-  uniform float uPulse;  // a shock ring when the mood section changes mood (0..1, 1 = just fired)
   uniform vec3 uTrail[10];   // pointer smoke: x, y (in p units) and age in seconds
   ${noise}
   mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
@@ -80,11 +79,6 @@ export const bgFrag = /* glsl */ `
     col += vec3(0.75, 0.62, 1.0) * rays * 0.2 * uHero;
     float core = exp(-hr * hr * 4.2) * (0.85 + 0.15 * sin(uTime * 0.8));
     col += (vec3(0.42, 0.3, 0.95) * 0.5 + vec3(1.0, 0.8, 0.3) * 0.08) * core * uHero;
-
-    // mood change: a ring of heat bursts out of the centre and the smoke flashes
-    float ringR = (1.0 - uPulse) * 1.6;
-    float ring = smoothstep(0.09, 0.0, abs(hr - ringR)) * uPulse;
-    col += uHot * (ring * 0.55 + uPulse * uPulse * 0.12 * smoothstep(0.3, 0.9, f));
 
     // ember glow following the pointer, hotter in the fresh trail
     float glow = smoothstep(0.75, 0.0, length(p - uMouse * vec2(uAspect, 1.0) * 0.5));

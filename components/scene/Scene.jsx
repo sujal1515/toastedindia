@@ -96,32 +96,27 @@ function Background() {
       uDeep: { value: new THREE.Color() },
       uMid: { value: new THREE.Color() },
       uHot: { value: new THREE.Color() },
-      uPulse: { value: 0 },
       uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector3(0, 0, -1)) },
     }),
     []
   );
   // the pointer's smoke trail: a new puff every time it has moved far enough
   const trail = useMemo(() => ({ pts: [], last: null }), []);
-  const tmp = useMemo(() => ({ hot: new THREE.Color(), c: new THREE.Vector2() }), []);
+  const tmp = useMemo(() => ({ c: new THREE.Vector2() }), []);
 
-  useFrame((state, dt) => {
+  useFrame((state) => {
     const u = uniforms;
     const w = size.width;
     const h = size.height;
     u.uTime.value = state.clock.elapsedTime;
     u.uAspect.value = w / h;
     u.uMouse.value.lerp(scroll.mouse, 0.05);
-    // the hero smoke carries on through the mood section; the story palette takes over after it
+    // the hero smoke carries on through the thinker section; the story palette takes over after it
     const a = ease(seg(scroll.story, 0, 0.4));
     const b = ease(seg(scroll.dive, 0, 0.12));
     ["uDeep", "uMid", "uHot"].forEach((k, i) => {
       u[k].value.copy(palette.hero[i]).lerp(palette.story[i], a).lerp(palette.dive[i], b);
     });
-    // in the mood section the hot tone takes each mood's colour
-    const m = ease(seg(scroll.heroLeave, 0.4, 1)) * (1 - a);
-    tmp.hot.setRGB(...scroll.mood.hot, THREE.SRGBColorSpace);
-    u.uHot.value.lerp(tmp.hot, m * 0.85);
     u.uWarp.value = b;
     u.uHero.value = 1 - ease(seg(scroll.story, 0, 0.16));
     // the vortex sits behind David's head in the hero, then moves to centre stage
@@ -131,9 +126,6 @@ function Background() {
     const k = ease(seg(scroll.heroLeave, 0.2, 0.9));
     tmp.c.set(hx * (1 - k), hy * (1 - k));
     u.uCenter.value.lerp(tmp.c, 0.08);
-    // the mood pulse decays here so it fades at the frame rate
-    scroll.mood.pulse = Math.max(0, scroll.mood.pulse - dt * 1.4);
-    u.uPulse.value = scroll.mood.pulse;
 
     const now = state.clock.elapsedTime;
     const mx = scroll.mouse.x * 0.5 * u.uAspect.value;

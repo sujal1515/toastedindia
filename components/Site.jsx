@@ -13,7 +13,7 @@ import Gate from "./Gate";
 import { PackBuy, OrderSheet, useBagCount } from "./Order";
 import PaperMenu from "./PaperMenu";
 import Footer from "./Footer";
-import Mood from "./Mood";
+import Thinker from "./Thinker";
 import SpeechBubble from "./SpeechBubble";
 import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
@@ -408,15 +408,15 @@ export default function Site() {
                 </div>
               </div>
             </div>
-            <a className="hero-scroll fade" href="#mood" onClick={jump("#mood")} aria-label="Scroll down">
+            <a className="hero-scroll fade" href="#thinker" onClick={jump("#thinker")} aria-label="Scroll down">
               <span>Scroll</span>
               <i aria-hidden="true" />
             </a>
           </div>
         </section>
 
-        {/* ---------- The mood: between the hero and the paper box ---------- */}
-        <Mood jump={jump} />
+        {/* ---------- The thinker: between the hero and the paper box ---------- */}
+        <Thinker jump={jump} />
 
         {/* ---------- Scroll story ---------- */}
         <section className="story" id="story">
