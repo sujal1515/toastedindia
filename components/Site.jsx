@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
-import { scroll } from "@/lib/store";
+import { scroll, burn } from "@/lib/store";
 import { DESK, LAYOUT, deskState, activeIndex } from "@/lib/desk";
 import { products } from "@/lib/products";
 import { CALLOUTS, CHAPTERS } from "@/lib/callouts";
@@ -15,10 +15,16 @@ import PaperMenu from "./PaperMenu";
 import Footer from "./Footer";
 import Thinker from "./Thinker";
 import HeroSmoke from "./HeroSmoke";
+import BurnSmoke from "./BurnSmoke";
 import BurntCard from "./BurntCard";
 import SpeechBubble from "./SpeechBubble";
 import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
+
+// the drop's scroll length, in screen heights x 100: sliding through the panels, then holding on
+// the last one while it burns away
+const DROP_SLIDE = products.length * 100;
+const DROP_BURN = 160;
 
 const NAV_LINKS = [
   { label: "Ritual", sel: "#story" },
@@ -208,19 +214,43 @@ export default function Site() {
         },
       });
 
-      // horizontal drop
+      // horizontal drop: it slides through the panels, then holds on the last one while it
+      // burns away (components/BurnSmoke.jsx)
+      const drop = document.querySelector(".drop");
       const track = document.querySelector(".drop-track");
       const panels = gsap.utils.toArray(".panel");
+      const dropTop = () => drop.getBoundingClientRect().top + window.scrollY;
+      const held = () => drop.offsetHeight - window.innerHeight;
+      const slideLen = () => held() * DROP_SLIDE / (DROP_SLIDE + DROP_BURN);
       const slide = gsap.to(track, {
         x: () => -(track.scrollWidth - window.innerWidth),
         ease: "none",
         scrollTrigger: {
-          trigger: ".drop",
+          trigger: drop,
           start: "top top",
-          end: "bottom bottom",
+          end: () => "+=" + slideLen(),
           scrub: 0.6,
           invalidateOnRefresh: true,
         },
+      });
+      // the burn, while it holds; then the drop scrolls away and the footer comes up through the
+      // smoke (once the panel has burnt, the drop behind the smoke is left dark)
+      const setBurn = (b, o) => {
+        burn.b = b;
+        burn.o = o;
+        drop.classList.toggle("burnt", o > 0);
+      };
+      ScrollTrigger.create({
+        start: () => dropTop() + slideLen(),
+        end: () => dropTop() + held(),
+        onUpdate: (self) => setBurn(self.progress, burn.o),
+        onRefresh: (self) => setBurn(self.progress, burn.o),
+      });
+      ScrollTrigger.create({
+        start: () => dropTop() + held(),
+        end: () => Math.min(ScrollTrigger.maxScroll(window), dropTop() + drop.offsetHeight),
+        onUpdate: (self) => setBurn(burn.b, self.progress),
+        onRefresh: (self) => setBurn(burn.b, self.progress),
       });
       panels.forEach((panel) => {
         const bits = panel.querySelectorAll(".rise");
@@ -246,19 +276,6 @@ export default function Site() {
             }
           );
         }
-      });
-
-      // mantra marquee
-      gsap.utils.toArray(".mantra-row").forEach((row, i) => {
-        gsap.fromTo(
-          row,
-          { xPercent: i % 2 ? -30 : 0 },
-          {
-            xPercent: i % 2 ? 0 : -30,
-            ease: "none",
-            scrollTrigger: { trigger: ".mantra", start: "top bottom", end: "bottom top", scrub: true },
-          }
-        );
       });
 
       // global progress bar
@@ -416,6 +433,7 @@ export default function Site() {
 
         {/* smoke rolls in as the hero leaves, and the thinker appears out of it */}
         <HeroSmoke />
+        <BurnSmoke />
 
         {/* ---------- The thinker: between the hero and the paper box ---------- */}
         <Thinker />
@@ -501,7 +519,7 @@ export default function Site() {
         <div className="desk-tip" aria-hidden="true"><b /><span /></div>
 
         {/* ---------- The drop (horizontal) ---------- */}
-        <section className="drop" id="drop" style={{ height: `${(products.length + 1) * 100}vh` }}>
+        <section className="drop" id="drop" style={{ height: `${100 + DROP_SLIDE + DROP_BURN}vh` }}>
           <div className="sticky">
             <div className="drop-track">
               <div className="panel panel-intro">
@@ -546,13 +564,6 @@ export default function Site() {
           </div>
         </section>
 
-        {/* ---------- Mantra ---------- */}
-        <section className="mantra" aria-label="Words printed on our products">
-          <div className="mantra-row">Don&apos;t chase, attract ✦ What is yours will find you ✦ Don&apos;t chase, attract ✦ What is yours will find you ✦</div>
-          <div className="mantra-row outline">Tired but I have goals ✦ Tired but I have goals ✦ Tired but I have goals ✦ Tired but I have goals ✦</div>
-          <div className="mantra-row">You will get to where you need to be ✦ You will get to where you need to be ✦</div>
-        </section>
-
         {/* ---------- Footer ---------- */}
         <Footer
           links={NAV_LINKS}
@@ -560,7 +571,8 @@ export default function Site() {
           onProduct={(i) => {
             // each product has its own screen in the sideways drop: scroll to it
             const el = document.querySelector(".drop");
-            lenisRef.current?.scrollTo(el.offsetTop + (el.offsetHeight - window.innerHeight) * ((i + 1) / products.length), { duration: 2.4 });
+            const slid = (el.offsetHeight - window.innerHeight) * DROP_SLIDE / (DROP_SLIDE + DROP_BURN);
+            lenisRef.current?.scrollTo(el.offsetTop + slid * ((i + 1) / products.length), { duration: 2.4 });
           }}
         />
       </main>

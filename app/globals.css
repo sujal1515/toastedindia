@@ -437,6 +437,10 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .hc-content { position: relative; }
 .hc-hole { position: absolute; width: 2px; height: 2px; margin: -1px 0 0 -1px; pointer-events: none; }
 .hero-smoke { position: fixed; inset: 0; z-index: 6; width: 100%; height: 100%; pointer-events: none; visibility: hidden; }
+.burn-smoke { position: fixed; inset: 0; z-index: 6; width: 100%; height: 100%; pointer-events: none; visibility: hidden; }
+/* once the last panel has burnt away, the drop left behind the smoke is dark, like the footer */
+.drop.burnt { background: #0b0812; }
+.drop.burnt .sticky { visibility: hidden; }
 .hc-chains { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
 .hero-copy { z-index: 1; }
 .hero-card-logo {
@@ -574,7 +578,7 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
   opacity: clamp(0, calc(var(--k) * 3 - 2), 1);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
 }
-@media (max-width: 600px) { .desk-step { font-size: clamp(28px, 9.6vw, 50px); } .desk-step-sub { font-size: 12px; } }
+@media (max-width: 600px) { .desk-step-sub { font-size: 12px; } }
 
 .desk-ui { position: absolute; inset: 0; opacity: 0; visibility: hidden; }
 /* cinematic vignette over the room */
@@ -698,15 +702,6 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .buy { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-top: 24px; padding-top: 20px; border-top: 2px solid var(--accent); }
 .mrp { font-size: 14px; letter-spacing: 0.1em; font-weight: 600; }
 .mrp b { font-family: var(--font-display); font-size: 28px; font-weight: 400; margin-left: 6px; }
-
-/* ---------- mantra ---------- */
-.mantra { background: var(--cream); color: var(--indigo); padding: 14vh 0; overflow: hidden; --ink: var(--coral); }
-.mantra-row {
-  font-family: var(--font-display); text-transform: uppercase; white-space: nowrap;
-  font-size: clamp(44px, 9vw, 150px); line-height: 1.12;
-  transform: skewX(-8deg); width: max-content;
-}
-.mantra-row.outline { -webkit-text-stroke-width: 2px; }
 
 /* ---------- footer ---------- */
 
@@ -1010,6 +1005,8 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
   position: relative; overflow: hidden; isolation: isolate;
   padding: 120px var(--pad) 24px;
   background:
+    /* its top edge melts into the dark the drop burnt down to */
+    linear-gradient(#0b0812, rgba(11, 8, 18, 0) 220px),
     radial-gradient(ellipse 70% 45% at 50% 100%, rgba(255, 77, 40, 0.2), transparent 70%),
     radial-gradient(ellipse 50% 40% at 85% 10%, rgba(75, 63, 133, 0.35), transparent 70%),
     #0b0812;
@@ -1315,15 +1312,17 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 }
 body { font-synthesis: none; letter-spacing: 0.02em; }
 /* the loud moments */
-.chapter h2, .desk-step, .desk-card h3, .desk-finale h2, .panel-intro h2, .panel-copy h2,
+.chapter h2, .desk-card h3, .desk-finale h2, .panel-intro h2, .panel-copy h2,
 .hero-card-title, .ft-word, .ft-head, .hb-bubble-in span, .sheet-empty-big, .done-big, .pm-body li b {
   font-family: "Only Organic", "Mundial", sans-serif;
   line-height: 1;
   letter-spacing: 0.01em;
 }
-/* Only Organic's capitals are tall: stacked lines need the room, or the extrusion touches */
-.desk-step { line-height: 1.14; }
+/* "Step inside the sesh." is set in Mundial: narrow, so it can be bigger */
+.desk-step { font-family: "Mundial", sans-serif; font-size: clamp(44px, 9vw, 150px); line-height: 0.98; letter-spacing: 0.01em; }
+@media (max-width: 600px) { .desk-step { font-size: clamp(40px, 17vw, 84px); } }
 .desk-step-sub { margin-top: 26px; font-size: 16px; }
+@media (max-width: 600px) { .desk-step-sub { margin-top: 18px; font-size: 12px; } }
 /* labels */
 .eyebrow, .desk-card-n, .panel-n, .ft-kicker, .tk-head, .tk-story i, .packbuy-label {
   font-weight: 400;
