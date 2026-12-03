@@ -1463,7 +1463,9 @@ export function DeskRoom() {
     const id = setTimeout(() => {
       ready().then(() => {
         madeTextures.forEach((t) => gl.initTexture(t));
-        gl.compileAsync?.(scene, camera).catch(() => {});
+        // compile() starts every program without waiting on it (the driver links them in the
+        // background). compileAsync's readiness poll throws if a material is disposed meanwhile.
+        gl.compile(scene, camera);
       });
     }, 1200);
     return () => clearTimeout(id);

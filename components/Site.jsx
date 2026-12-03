@@ -416,7 +416,7 @@ export default function Site() {
         </section>
 
         {/* ---------- The mood: between the hero and the paper box ---------- */}
-        <Mood />
+        <Mood jump={jump} />
 
         {/* ---------- Scroll story ---------- */}
         <section className="story" id="story">

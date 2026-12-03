@@ -1,167 +1,315 @@
 "use client";
 
-// "The mood": a quiet pause between the hero and the paper box, pinned while you scroll.
-// Near-black, one bust, one line. A thin burn line runs across the screen; as you scroll an
-// ember travels along it, leaving ash behind, and each word of the line above lights up as the
-// ember reaches it. The bust's joint burns brighter and smokes more as it goes. At the end the
-// ember flares and the scene dims into the paper box story.
-import { useEffect, useRef } from "react";
+// "Eight moods": the section after the hero, pinned while you scroll. One head, eight moods:
+// the same David from the hero is gradient-mapped into a new colourway for every mood, a giant
+// word slams in behind him letter by letter, a product sticker flips over to the paper (or tray)
+// that matches, and the smoke behind the page (the WebGL background) flashes that mood's colour
+// with a shock ring. Each mood has a one-tap "add to bag".
+import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { scroll } from "@/lib/store";
+import { cart } from "@/lib/cart";
+import { productBySlug } from "@/lib/products";
 
-// where the ember sits on the bust image (fractions of its width and height)
-const EMBER = { x: 0.22, y: 0.619 };
-const LINES = ["Grateful for where I am at.", "Excited for where I’m going."];
-const WORDS = LINES.map((l) => l.split(" "));
-const COUNT = WORDS.flat().length;
+// tones: the gradient map from shadow to highlight; hot: the smoke's flash colour
+const MOODS = [
+  { word: ["GRATEFUL"], line: "Grateful for where I am at.", slug: "herbal-communication", tones: ["#120a2c", "#5b2d9e", "#ff9f1c", "#fff3cf"], hot: "#ffb627" },
+  { word: ["LOCKED", "IN"], line: "Tired, but I have goals.", slug: "midnight-munchies", tones: ["#0b0912", "#5c1020", "#ff4d4d", "#ffe9df"], hot: "#ff4d4d" },
+  { word: ["MAIN", "CHARACTER"], line: "Don’t chase. Attract.", slug: "toasted-blues", tones: ["#0a0f3a", "#2f45c9", "#7fb2ff", "#f3f6ff"], hot: "#4d7cff" },
+  { word: ["IN MY", "HEAD"], line: "Where darkness meets enlightenment.", slug: "puff-n-tough", tones: ["#0d0610", "#5a0b3b", "#ff2e63", "#ffd6e2"], hot: "#ff2e63" },
+  { word: ["MONSOON"], line: "Chai on a rainy day.", slug: "bombay-blaze", tones: ["#04161c", "#0d5c63", "#2ec4b6", "#e9fff9"], hot: "#2ec4b6" },
+  { word: ["MUNCHIES"], line: "3am. Fridge light. No regrets.", slug: "midnight-munchies", tones: ["#1a0826", "#a0237a", "#ff8a00", "#fff07a"], hot: "#ff8a00" },
+  { word: ["COSMIC"], line: "What if the moon is just shy?", slug: "herbal-communication", tones: ["#07061d", "#3b1d8f", "#8a5cff", "#c9fff1"], hot: "#8a5cff" },
+  { word: ["HOPEFUL"], line: "Excited for where I’m going.", slug: "bombay-blaze", tones: ["#1c0517", "#c2207a", "#ff6b5b", "#ffe8a8"], hot: "#ff5a8a" },
+];
+const N = MOODS.length;
+const SRC = "/hero/david-chrome.webp";
 
-// Smoke: soft puffs that swell, curl and fade as they rise off the ember.
-function startSmoke(canvas, stage, emberEl, heat) {
-  const ctx = canvas.getContext("2d");
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  const puff = document.createElement("canvas");
-  puff.width = puff.height = 128;
-  const pc = puff.getContext("2d");
-  const g = pc.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, "rgba(235,230,245,0.5)");
-  g.addColorStop(0.45, "rgba(220,215,235,0.18)");
-  g.addColorStop(1, "rgba(220,215,235,0)");
-  pc.fillStyle = g;
-  pc.fillRect(0, 0, 128, 128);
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
-  let W = 0;
-  let H = 0;
-  const size = () => {
-    W = stage.clientWidth;
-    H = stage.clientHeight;
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-  };
-  size();
-  const ro = new ResizeObserver(size);
-  ro.observe(stage);
-
-  const parts = [];
-  let visible = false;
-  const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
-  io.observe(stage);
-  let raf;
-  let last = performance.now();
-  let acc = 0;
-  const frame = (now) => {
-    raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    if (!visible || document.hidden) return;
-    const sr = stage.getBoundingClientRect();
-    const er = emberEl.getBoundingClientRect();
-    const ex = er.left + er.width / 2 - sr.left;
-    const ey = er.top + er.height / 2 - sr.top;
-    const h = heat.current;
-    acc += dt * (3 + 12 * h);
-    while (acc > 1 && parts.length < 120) {
-      acc -= 1;
-      parts.push({ x: ex, y: ey, vx: -5 - Math.random() * 8, vy: -(22 + Math.random() * 26 + h * 26), r: 3 + Math.random() * 3, life: 0, max: 3 + Math.random() * 2.5, ph: Math.random() * 6.28, a: 0.4 + h * 0.5 });
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    const t = now / 1000;
-    for (let i = parts.length - 1; i >= 0; i--) {
-      const p = parts[i];
-      p.life += dt;
-      if (p.life > p.max) {
-        parts.splice(i, 1);
-        continue;
-      }
-      const k = p.life / p.max;
-      p.x += (p.vx + Math.sin(t * 1.3 + p.ph + p.life * 1.6) * (6 + 22 * k)) * dt;
-      p.y += p.vy * dt;
-      p.vy *= 0.996;
-      p.r += dt * (11 + 18 * k);
-      ctx.globalAlpha = p.a * Math.sin(Math.PI * Math.min(1, k * 1.15)) * 0.5;
-      ctx.drawImage(puff, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
-    }
-    ctx.globalAlpha = 1;
-  };
-  raf = requestAnimationFrame(frame);
-  return () => {
-    cancelAnimationFrame(raf);
-    ro.disconnect();
-    io.disconnect();
-  };
+// a 256-step lookup table through the mood's tones
+function lut(tones) {
+  const c = tones.map(hex);
+  const out = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const t = (i / 255) * (c.length - 1);
+    const k = Math.min(c.length - 2, Math.floor(t));
+    const f = t - k;
+    for (let j = 0; j < 3; j++) out[i * 3 + j] = c[k][j] + (c[k + 1][j] - c[k][j]) * f;
+  }
+  return out;
 }
 
-export default function Mood() {
+// the head, gradient-mapped into every mood once, at a size that suits the screen
+function paintHeads(img, height) {
+  const h = Math.round(height);
+  const w = Math.round((h * img.naturalWidth) / img.naturalHeight);
+  const base = document.createElement("canvas");
+  base.width = w;
+  base.height = h;
+  const bx = base.getContext("2d", { willReadFrequently: true });
+  bx.drawImage(img, 0, 0, w, h);
+  const src = bx.getImageData(0, 0, w, h).data;
+  // the poster's light and shade, with a little extra contrast in the mid tones
+  const lum = new Uint8ClampedArray(w * h);
+  for (let i = 0, p = 0; p < lum.length; i += 4, p++) {
+    const l = (src[i] * 0.299 + src[i + 1] * 0.587 + src[i + 2] * 0.114) / 255;
+    lum[p] = 255 * Math.min(1, Math.max(0, (l - 0.5) * 1.12 + 0.5));
+  }
+  return MOODS.map((m) => {
+    const table = lut(m.tones);
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const cx = c.getContext("2d");
+    const out = cx.createImageData(w, h);
+    const d = out.data;
+    for (let i = 0, p = 0; p < lum.length; i += 4, p++) {
+      const v = lum[p] * 3;
+      d[i] = table[v];
+      d[i + 1] = table[v + 1];
+      d[i + 2] = table[v + 2];
+      d[i + 3] = src[i + 3];
+    }
+    cx.putImageData(out, 0, 0);
+    return c;
+  });
+}
+
+export default function Mood({ jump }) {
   const root = useRef(null);
   const stage = useRef(null);
-  const ember = useRef(null);
-  const smoke = useRef(null);
-  const heat = useRef(0);
+  const heads = useRef([]); // two canvases, crossfaded
+  const front = useRef(0);
+  const painted = useRef(null);
+  const cur = useRef(-1);
+  const [i, setI] = useState(0);
+  const m = MOODS[i];
+  const p = productBySlug(m.slug);
 
-  useEffect(() => smoke.current && startSmoke(smoke.current, stage.current, ember.current, heat), []);
+  // paint the eight heads once the image has loaded (it is already cached from the hero)
+  useEffect(() => {
+    let dead = false;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = SRC;
+    img.onload = () => {
+      const run = () => {
+        if (dead) return;
+        const H = Math.min(1100, Math.max(520, window.innerHeight * Math.min(2, window.devicePixelRatio || 1) * 0.85));
+        painted.current = paintHeads(img, H);
+        // show the current mood straight away
+        const k = Math.max(0, cur.current);
+        heads.current.forEach((c) => {
+          c.width = painted.current[0].width;
+          c.height = painted.current[0].height;
+        });
+        heads.current[front.current].getContext("2d").drawImage(painted.current[k], 0, 0);
+        heads.current[front.current].style.opacity = 1;
+      };
+      // (the scene keeps the main thread busy, so idle time may never come: don't wait long)
+      if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 600 });
+      else setTimeout(run, 200);
+    };
+    return () => {
+      dead = true;
+    };
+  }, []);
 
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
     const q = gsap.utils.selector(root);
-    const words = q(".mw");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const show = (k) => {
+      if (k === cur.current) return;
+      const first = cur.current < 0;
+      const dir = k > cur.current ? 1 : -1;
+      cur.current = k;
+      setI(k);
+      const mood = MOODS[k];
+      scroll.mood.hot = hex(mood.hot).map((v) => v / 255);
+      if (!first) scroll.mood.pulse = 1;
+
+      // the head: paint the new colourway on the back canvas and cross over, with a glitch
+      const P = painted.current;
+      if (P) {
+        const back = 1 - front.current;
+        const c = heads.current[back];
+        const cx = c.getContext("2d");
+        cx.clearRect(0, 0, c.width, c.height);
+        cx.drawImage(P[k], 0, 0);
+        gsap.killTweensOf(heads.current);
+        gsap.to(heads.current[back], { opacity: 1, duration: reduce ? 0 : 0.35, ease: "power2.out" });
+        gsap.to(heads.current[front.current], { opacity: 0, duration: reduce ? 0 : 0.35, ease: "power2.in" });
+        front.current = back;
+      }
+      if (reduce || first) return;
+      const el = stage.current;
+      el.classList.remove("mz-hit");
+      void el.offsetWidth; // restart the glitch and shake
+      el.classList.add("mz-hit");
+      // a burst of stars in the mood's colour
+      q(".mz-star").forEach((s, n) => {
+        const a = (n / 10) * Math.PI * 2 + Math.random() * 0.4;
+        const r = 120 + Math.random() * 220;
+        gsap.fromTo(
+          s,
+          { x: 0, y: 0, scale: 0.2, rotate: 0, opacity: 1 },
+          { x: Math.cos(a) * r * 1.4, y: Math.sin(a) * r, scale: 0.6 + Math.random(), rotate: dir * (90 + Math.random() * 180), opacity: 0, duration: 1.1, ease: "power3.out" }
+        );
+      });
+    };
+
     const ctx = gsap.context(() => {
-      // the bust and the label arrive
-      gsap
-        .timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: root.current, start: "top top", end: "bottom bottom", scrub: 0.6 } })
-        .fromTo(q(".mood-bust"), { xPercent: -50, yPercent: -40, opacity: 0, scale: 0.92 }, { xPercent: -50, yPercent: -50, opacity: 1, scale: 1, duration: 0.14, ease: "power2.out" }, 0)
-        .fromTo(q(".mood-kicker, .mood-count"), { opacity: 0 }, { opacity: 1, duration: 0.06 }, 0.04)
-        .fromTo(q(".mood-line"), { opacity: 0 }, { opacity: 1, duration: 0.06 }, 0.06)
-        .fromTo(q(".mood-out"), { opacity: 0 }, { opacity: 1, duration: 0.1 }, 0.9);
-      // the burn: the ember travels the line from 12% to 88% of the way through
       ScrollTrigger.create({
         trigger: root.current,
         start: "top top",
         end: "bottom bottom",
         onUpdate: (self) => {
-          const b = gsap.utils.clamp(0, 1, (self.progress - 0.12) / 0.76);
-          stage.current.style.setProperty("--burn", b.toFixed(4));
-          heat.current = Math.min(1, b * 1.4);
-          const lit = Math.round(b * COUNT);
-          words.forEach((w, i) => w.classList.toggle("on", i < lit));
-          stage.current.classList.toggle("flare", self.progress > 0.86);
-          const n = stage.current.querySelector(".mood-count b");
-          if (n) n.textContent = String(Math.round(b * 100)).padStart(2, "0");
+          const pr = self.progress;
+          scroll.mood.p = pr;
+          stage.current.style.setProperty("--mp", pr.toFixed(4));
+          show(Math.min(N - 1, Math.floor(pr * N * 0.999)));
         },
+        onRefresh: (self) => show(Math.min(N - 1, Math.floor(self.progress * N * 0.999))),
       });
+      // the stage arrives as it scrolls in
+      gsap.fromTo(
+        q(".mz-head, .mz-word-wrap"),
+        { yPercent: 18, opacity: 0 },
+        { yPercent: 0, opacity: 1, ease: "none", stagger: 0.1, scrollTrigger: { trigger: root.current, start: "top 85%", end: "top top", scrub: 0.5 } }
+      );
+      gsap.fromTo(
+        q(".mz-card-wrap"),
+        { yPercent: 40, rotate: 14, opacity: 0 },
+        { yPercent: 0, rotate: 0, opacity: 1, ease: "none", scrollTrigger: { trigger: root.current, start: "top 60%", end: "top top", scrub: 0.5 } }
+      );
     }, root);
+    show(0);
     return () => ctx.revert();
   }, []);
 
-  let n = 0;
+  // the giant word: letters drop in, a fresh set every mood (keyed so they re-animate)
+  useEffect(() => {
+    if (cur.current < 0) return;
+    const q = gsap.utils.selector(root);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const letters = q(".mz-word .mzc");
+    gsap.fromTo(
+      letters,
+      { yPercent: -130, rotate: () => gsap.utils.random(-35, 35), opacity: 0 },
+      { yPercent: 0, rotate: 0, opacity: 1, duration: 0.7, ease: "back.out(2.2)", stagger: { each: 0.035, from: "random" } }
+    );
+    gsap.fromTo(q(".mz-line"), { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power3.out", delay: 0.15 });
+    gsap.fromTo(q(".mz-card"), { rotateY: -90 }, { rotateY: 0, duration: 0.6, ease: "back.out(1.6)" });
+  }, [i]);
+
+  const longest = Math.max(...m.word.map((w) => w.length));
+  const add = () => cart.add(m.slug, 1);
+  const num = String(i + 1).padStart(2, "0");
+
   return (
-    <section className="mood" id="mood" ref={root} aria-label={LINES.join(" ")}>
-      <div className="sticky mood-stage" ref={stage}>
-        <p className="mood-kicker">N° 02 <span>— the mood</span></p>
-        <p className="mood-count" aria-hidden="true"><b>00</b>%</p>
+    <section className="mood" id="mood" ref={root} aria-label="Eight moods">
+      <div className="sticky mz" ref={stage} style={{ "--hot": m.hot, "--ink": m.tones[3], "--chars": longest, "--lines": m.word.length }}>
+        <div className="mz-flash" aria-hidden="true" />
+        <div className="mz-frame" aria-hidden="true" />
 
-        <div className="mood-bust" aria-hidden="true">
-          <img src="/hero/thinker.webp" alt="" draggable="false" />
-          <i className="mood-ember" ref={ember} style={{ left: `${EMBER.x * 100}%`, top: `${EMBER.y * 100}%` }} />
-        </div>
-        <canvas className="mood-smoke" ref={smoke} aria-hidden="true" />
+        <p className="mz-kicker">N° 02 <span>— one head, eight moods</span></p>
+        <p className="mz-count" aria-live="polite">
+          <b>{num}</b>
+          <span>/08</span>
+        </p>
 
-        <div className="mood-words" aria-hidden="true">
-          {WORDS.map((line, li) => (
-            <p key={li}>
-              {line.map((w) => (
-                <span className="mw" key={n++}>{w} </span>
+        {/* the giant word, with two echoes behind it */}
+        <div className="mz-word-wrap">
+        <h2 className="mz-word" key={`w${i}`} aria-label={m.word.join(" ")}>
+          {["echo2", "echo1", "main"].map((layer) => (
+            <span className={`mz-layer ${layer}`} key={layer} aria-hidden="true">
+              {m.word.map((w, li) => (
+                <span className="mz-wl" key={li}>
+                  {w.split("").map((c, ci) => (
+                    <span className={layer === "main" ? "mzc" : undefined} key={ci}>
+                      {c === " " ? " " : c}
+                    </span>
+                  ))}
+                </span>
               ))}
-            </p>
+            </span>
+          ))}
+        </h2>
+        </div>
+
+        <div className="mz-stars" aria-hidden="true">
+          {Array.from({ length: 10 }, (_, n) => (
+            <i className="mz-star" key={n}>✦</i>
           ))}
         </div>
 
-        {/* the burn line: ash behind the ember, fresh paper ahead */}
-        <div className="mood-line" aria-hidden="true">
-          <i className="ml-ash" />
-          <i className="ml-ember" />
+        {/* one head */}
+        <div className="mz-head" aria-hidden="true">
+          <div className="mz-head-in">
+            <canvas ref={(c) => (heads.current[0] = c)} />
+            <canvas ref={(c) => (heads.current[1] = c)} />
+          </div>
         </div>
 
-        <div className="mood-out" aria-hidden="true" />
+        <p className="mz-line" key={`l${i}`}>
+          <span>“</span>
+          {m.line}
+          <span>”</span>
+        </p>
+
+        {/* the product sticker for this mood */}
+        <div className="mz-card-wrap">
+          <div className="mz-card">
+            <div className="mz-card-shot">
+              <img src={`/products/${p.slug}.jpg`} alt={`${p.name} ${p.name2}`} loading="lazy" draggable="false" />
+              <span className="mz-card-tag">Pairs with this mood</span>
+            </div>
+            <div className="mz-card-body">
+              <p className="mz-card-name">
+                {p.name} {p.name2}
+              </p>
+              <p className="mz-card-kind">
+                {p.kind} · <b>₹{p.price}</b>
+              </p>
+              <div className="mz-card-cta">
+                <button type="button" className="mz-add" onClick={add} data-cursor>
+                  Add to bag <i aria-hidden="true">+</i>
+                </button>
+                <a className="mz-more" href="#drop" onClick={jump ? jump("#drop") : undefined}>
+                  See all
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* the dial: all eight moods, the current one lit */}
+        <ol className="mz-dial" aria-hidden="true">
+          {MOODS.map((mm, n) => (
+            <li key={n} className={n === i ? "on" : n < i ? "past" : undefined} style={{ "--c": mm.hot }}>
+              <i />
+              <span>{mm.word.join(" ")}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="mz-hint" aria-hidden="true">Scroll to switch moods</p>
+
+        {/* a spinning sticker */}
+        <div className="mz-badge" aria-hidden="true">
+          <svg viewBox="0 0 120 120">
+            <defs>
+              <path id="mzCircle" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0" />
+            </defs>
+            <text>
+              <textPath href="#mzCircle" textLength="284" lengthAdjust="spacingAndGlyphs">ONE HEAD ✦ EIGHT MOODS ✦ ZERO CHILL ✦</textPath>
+            </text>
+          </svg>
+          <b>{num}</b>
+        </div>
       </div>
     </section>
   );

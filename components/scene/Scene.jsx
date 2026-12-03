@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
+import { heroLayout } from "@/lib/heroLayout";
 import { scroll, seg, ease, lerp } from "@/lib/store";
 import { CALLOUTS } from "@/lib/callouts";
 import { DESK } from "@/lib/desk";
@@ -77,12 +78,8 @@ function Background() {
   const { size } = useThree();
   const palette = useMemo(
     () => ({
-      // the poster purple, given as raw values: this shader writes its colours straight to the screen
-      hero: [
-        new THREE.Color().setRGB(0.262, 0.215, 0.52, THREE.LinearSRGBColorSpace),
-        new THREE.Color().setRGB(0.29, 0.243, 0.545, THREE.LinearSRGBColorSpace),
-        new THREE.Color().setRGB(0.33, 0.275, 0.61, THREE.LinearSRGBColorSpace),
-      ],
+      // the original hero smoke: deep night violet, poster purple, plum
+      hero: [new THREE.Color("#17112f"), new THREE.Color("#3a2f78"), new THREE.Color("#7a3a8c")],
       story: [new THREE.Color("#120e1f"), new THREE.Color(C.indigo), new THREE.Color("#ff5a3c")],
       dive: [new THREE.Color("#07050d"), new THREE.Color("#2a2147"), new THREE.Color(C.coral)],
     }),
@@ -99,39 +96,44 @@ function Background() {
       uDeep: { value: new THREE.Color() },
       uMid: { value: new THREE.Color() },
       uHot: { value: new THREE.Color() },
-      uDark: { value: null },
-      uLight: { value: null },
-      uImgAspect: { value: 16 / 9 },
+      uPulse: { value: 0 },
       uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector3(0, 0, -1)) },
     }),
     []
   );
-  // the two halftone purples, read as raw colours (this shader writes straight to the screen)
-  useMemo(() => {
-    const loader = new THREE.TextureLoader();
-    [["uDark", "/hero/smoke-dark.webp"], ["uLight", "/hero/smoke-light.webp"]].forEach(([k, url]) => {
-      const t = loader.load(url);
-      t.colorSpace = THREE.NoColorSpace;
-      uniforms[k].value = t;
-    });
-  }, [uniforms]);
   // the pointer's smoke trail: a new puff every time it has moved far enough
   const trail = useMemo(() => ({ pts: [], last: null }), []);
+  const tmp = useMemo(() => ({ hot: new THREE.Color(), c: new THREE.Vector2() }), []);
 
-  useFrame((state) => {
+  useFrame((state, dt) => {
     const u = uniforms;
+    const w = size.width;
+    const h = size.height;
     u.uTime.value = state.clock.elapsedTime;
-    u.uAspect.value = size.width / size.height;
+    u.uAspect.value = w / h;
     u.uMouse.value.lerp(scroll.mouse, 0.05);
-    // the dark story palette takes over once the hero has gone (the mood section sits in between)
-    const a = Math.max(ease(seg(scroll.story, 0, 0.4)), ease(seg(scroll.heroLeave, 0.5, 1)));
+    // the hero smoke carries on through the mood section; the story palette takes over after it
+    const a = ease(seg(scroll.story, 0, 0.4));
     const b = ease(seg(scroll.dive, 0, 0.12));
     ["uDeep", "uMid", "uHot"].forEach((k, i) => {
       u[k].value.copy(palette.hero[i]).lerp(palette.story[i], a).lerp(palette.dive[i], b);
     });
+    // in the mood section the hot tone takes each mood's colour
+    const m = ease(seg(scroll.heroLeave, 0.4, 1)) * (1 - a);
+    tmp.hot.setRGB(...scroll.mood.hot, THREE.SRGBColorSpace);
+    u.uHot.value.lerp(tmp.hot, m * 0.85);
     u.uWarp.value = b;
-    u.uHero.value = 1 - Math.max(ease(seg(scroll.story, 0, 0.16)), ease(scroll.heroLeave));
-    u.uCenter.value.lerp(scroll.stage, 0.08);
+    u.uHero.value = 1 - ease(seg(scroll.story, 0, 0.16));
+    // the vortex sits behind David's head in the hero, then moves to centre stage
+    const L = heroLayout(w, h);
+    const hx = ((L.left + L.bw * 0.5) / w - 0.5) * (w / h);
+    const hy = 0.5 - (L.top + L.bh * 0.3) / h;
+    const k = ease(seg(scroll.heroLeave, 0.2, 0.9));
+    tmp.c.set(hx * (1 - k), hy * (1 - k));
+    u.uCenter.value.lerp(tmp.c, 0.08);
+    // the mood pulse decays here so it fades at the frame rate
+    scroll.mood.pulse = Math.max(0, scroll.mood.pulse - dt * 1.4);
+    u.uPulse.value = scroll.mood.pulse;
 
     const now = state.clock.elapsedTime;
     const mx = scroll.mouse.x * 0.5 * u.uAspect.value;

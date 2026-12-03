@@ -77,9 +77,10 @@ await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
   .webp({ quality: 92, alphaQuality: 100, smartSubsample: true })
   .toFile(`${OUT}/david-chrome.webp`);
 
-// ---------- the volume, at a quarter of that size ----------
-const nw = Math.round(cw / 4);
-const nh = Math.round(ch / 4);
+// ---------- the volume, at half that size ----------
+const S = 2; // pixel radii below were tuned at a quarter size; S scales them to this one
+const nw = Math.round(cw / 2);
+const nh = Math.round(ch / 2);
 const small = await sharp(alpha, { raw: { width: w, height: h, channels: 1 } })
   .extract({ left: cx, top: 0, width: cw, height: ch })
   .resize(nw, nh, { kernel: "lanczos3" })
@@ -142,8 +143,8 @@ const lumBuf = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
   .raw()
   .toBuffer();
 const lum = Float32Array.from(lumBuf, (v, i) => (v / 255) * (matte[i] > 0.5 ? 1 : 0.5));
-const lumMid = blur(lum, 3);
-const lumWide = blur(lum, 22);
+const lumMid = blur(lum, 3 * S);
+const lumWide = blur(lum, 22 * S);
 
 // rounded at the outline (a quarter circle of radius R), a broad dome towards the middle, and
 // the relief on top
@@ -155,7 +156,7 @@ for (let i = 0; i < nw * nh; i++) {
   const relief = (lumMid[i] - lumWide[i]) * 0.06 * nw * Math.min(1, dist[i] / 3 / R);
   z[i] = R * Math.sqrt(Math.max(0, 1 - (1 - d) * (1 - d))) + 0.24 * nw * swell[i] + relief;
 }
-z = blur(z, 2);
+z = blur(z, 2 * S);
 for (let i = 0; i < nw * nh; i++) z[i] *= Math.min(1, matte[i] * 1.6);
 let zmax = 0;
 for (const v of z) zmax = Math.max(zmax, v);
@@ -174,7 +175,4 @@ for (let y = 0; y < nh; y++)
   }
 await sharp(nrm, { raw: { width: nw, height: nh, channels: 3 } }).webp({ lossless: true }).toFile(`${OUT}/david-normal.webp`);
 
-for (const [f, n] of [["16.jpg", "smoke-light"], ["17.jpg", "smoke-dark"]]) {
-  await sharp(`${SRC}/${f}`).webp({ quality: 84 }).toFile(`${OUT}/${n}.webp`);
-}
 console.log(`david ${cw}x${ch}  volume ${nw}x${nh}  depth/height ${(zmax / nh).toFixed(4)}`);
