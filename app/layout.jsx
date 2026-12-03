@@ -55,7 +55,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${serif.variable}`}>
       <head>
-        <link rel="preload" href="/fonts/mundial-retro.woff2" as="font" type="font/woff2" crossOrigin="" />
+        <link rel="preload" href="/fonts/mundial.woff2" as="font" type="font/woff2" crossOrigin="" />
         <link rel="preload" href="/fonts/only-organic.woff2" as="font" type="font/woff2" crossOrigin="" />
         <style dangerouslySetInnerHTML={{ __html: BRAND_CSS }} />
       </head>

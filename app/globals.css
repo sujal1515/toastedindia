@@ -1298,9 +1298,8 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 /* ---------------------------------------------------------------------------------------- */
 /* Type: Toasted's two faces, nothing else (the age gate keeps its own type).                 */
 /*  - Only Organic, the logo face: the big headlines, the loud moments                        */
-/*  - Mundial (the retro cut supplied): everything else, text, buttons, prices, labels. It    */
-/*    has letters and digits only, so its punctuation is borrowed from Only Organic, drawn to */
-/*    sit with it; it is narrow, so it is drawn a size up and given a little air             */
+/*  - Mundial: everything else, text, buttons, prices, labels. It is a narrow face with a     */
+/*    small x-height, so it is drawn a size up                                                */
 /* ---------------------------------------------------------------------------------------- */
 @font-face {
   font-family: "Only Organic"; src: url(/fonts/only-organic.woff2) format("woff2");
@@ -1311,16 +1310,10 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
   font-weight: 400; font-style: italic; font-display: swap;
 }
 @font-face {
-  font-family: "Mundial"; src: url(/fonts/mundial-retro.woff2) format("woff2");
-  font-weight: 400; font-style: normal; font-display: swap; size-adjust: 122%;
-  unicode-range: U+0020, U+0030-0039, U+0041-005A, U+0061-007A, U+00A0, U+00C0-00FF, U+0178;
+  font-family: "Mundial"; src: url(/fonts/mundial.woff2) format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap; size-adjust: 125%;
 }
-@font-face {
-  font-family: "Mundial"; src: url(/fonts/only-organic.woff2) format("woff2");
-  font-weight: 400; font-style: normal; font-display: swap; size-adjust: 88%;
-  unicode-range: U+0021-002F, U+003A-0040, U+005B-0060, U+007B-007E, U+00A1-00BF, U+2010-205E;
-}
-body { font-synthesis: none; letter-spacing: 0.035em; }
+body { font-synthesis: none; letter-spacing: 0.02em; }
 /* the loud moments */
 .chapter h2, .desk-step, .desk-card h3, .desk-finale h2, .panel-intro h2, .panel-copy h2,
 .hero-card-title, .ft-word, .ft-head, .hb-bubble-in span, .sheet-empty-big, .done-big, .pm-body li b {
