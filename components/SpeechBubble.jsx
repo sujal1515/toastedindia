@@ -28,14 +28,11 @@ export default function SpeechBubble() {
         bw = Math.min(0.38 * w, 190);
         x = w - bw - 14;
         y = L.top + 0.02 * L.bh;
-      } else if (w / h < 1.6) {
-        // squarer screens: the logo and words fill the upper right, so the bubble takes the lower right
-        bw = 0.28 * w;
-        x = w - bw - 0.05 * w;
-        y = 0.75 * h;
       } else {
-        bw = 0.27 * L.bw;
-        x = L.left + 0.575 * L.bw;
+        // beside his head, the tail just touching the curls (as on the poster); a little
+        // smaller on squarer screens, where the logo is closer
+        bw = (w / h < 1.6 ? 0.38 : 0.46) * L.bw;
+        x = L.left + 0.95 * L.bw;
         y = L.top + 0.13 * L.bh;
         // keep it on screen and clear of the header
         x = Math.min(x, w - bw - 16);
