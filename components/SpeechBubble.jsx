@@ -16,7 +16,8 @@ export default function SpeechBubble() {
   // follow David's layout
   useEffect(() => {
     const place = () => {
-      const w = window.innerWidth;
+      // the page's width without the scrollbar, so the bubble never tucks under it
+      const w = document.documentElement.clientWidth;
       const h = window.innerHeight;
       const L = heroLayout(w, h);
       const el = box.current;
@@ -43,7 +44,7 @@ export default function SpeechBubble() {
         }
         // keep it on screen and clear of the header
         x = Math.min(x, w - bw - 16);
-        y = Math.max(y, 96);
+        y = Math.max(y, 112);
       }
       el.style.setProperty("--bw", `${bw}px`);
       el.style.left = `${x}px`;

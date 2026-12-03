@@ -30,10 +30,11 @@ const serif = localFont({
   display: "swap",
 });
 
-// Toasted's own type, from the brand book: Only Organic, the logo face, for headings, and for
-// short all-caps labels the retro "Mundial" cut that was supplied (letters and digits only, no
-// punctuation, so it is kept off running text, which stays in Space Grotesk). The age gate keeps
-// its own type.
+// Toasted's own type, from the brand book (how each is used: the end of app/globals.css):
+// Only Organic, the logo face, for the big headlines only, and the retro "Mundial" cut for the
+// rest of the display type (buttons, nav, prices, labels). Mundial is a narrow face with letters
+// and digits only, so it is drawn a size up and falls back to the text face for punctuation.
+// The age gate keeps its own type.
 const brand = localFont({
   src: [
     { path: "./fonts/only-organic.woff2", weight: "400", style: "normal" },
@@ -42,8 +43,13 @@ const brand = localFont({
   variable: "--font-brand",
   display: "swap",
 });
-const label = localFont({ src: "./fonts/mundial-retro.woff2", variable: "--font-label", display: "swap" });
-const BRAND_CSS = `body{--font-display:var(--font-brand),${display.style.fontFamily}}.gate{--font-display:${display.style.fontFamily}}`;
+const label = localFont({
+  src: "./fonts/mundial-retro.woff2",
+  variable: "--font-label",
+  display: "swap",
+  declarations: [{ prop: "size-adjust", value: "122%" }],
+});
+const BRAND_CSS = `body{--font-display:var(--font-label),${body.style.fontFamily}}.gate{--font-display:${display.style.fontFamily}}`;
 
 export const metadata = {
   title: "Toasted India — Rolling Papers & Trays",
