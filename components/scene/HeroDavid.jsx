@@ -24,6 +24,7 @@ import * as THREE from "three";
 import { scroll, ease } from "@/lib/store";
 import { heroLayout } from "@/lib/heroLayout";
 import { RELIEF_GLSL } from "./relief";
+import { THERMAL_GLSL, thermalUniforms, updateThermal } from "./thermal";
 
 const DZ = 9; // distance in front of the camera: behind the logo
 const DEPTH = 0.2323; // the volume map's full depth, as a fraction of the bust's height
@@ -70,6 +71,7 @@ const frag = /* glsl */ `
   varying vec2 vUv;
   ${NOISE}
   ${RELIEF_GLSL}
+  ${THERMAL_GLSL}
 
   float lumAt(vec2 uv, float bias){ return dot(texture2D(uMap, uv, bias).rgb, vec3(0.299, 0.587, 0.114)); }
   // the heat map: night, violet, magenta, coral, gold, cream
@@ -150,6 +152,8 @@ const frag = /* glsl */ `
     // molten edges
     col = mix(col, vec3(1.0, 0.62, 0.3) * 1.5, hot * 0.85);
     col = mix(col, vec3(1.0, 0.45, 0.32) * 1.4, burn * 0.9);
+    // the thermal light, where the pointer is
+    col = thermal(col, clamp(shade, 0.0, 1.0), nv, uTime);
 
     // a slow ripple for the soft edge at his chest
     float wisp = noise(vec2(vUv.x * 11.0, uTime * 0.5)) * 0.6 + noise(vec2(vUv.x * 29.0 - uTime * 0.3, uTime * 0.8)) * 0.4;
@@ -192,6 +196,7 @@ export function HeroDavid() {
   const mesh = useRef();
   const back = useRef();
   const look = useRef({ x: 0, y: 0 });
+  const th = useRef({});
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const q = useMemo(() => new THREE.Quaternion(), []);
   const euler = useMemo(() => new THREE.Euler(), []);
@@ -209,6 +214,7 @@ export function HeroDavid() {
       uFlat: { value: RELIEF },
       uDist: { value: DZ },
       uRot: { value: new THREE.Matrix3() },
+      ...thermalUniforms(),
       uPtr: { value: new THREE.Vector2() },
       uAspect: { value: map.image.width / map.image.height },
     }),
@@ -265,6 +271,7 @@ export function HeroDavid() {
     b.visible = m.visible;
     backUniforms.uShow.value = Math.min(1, intro * 1.3) * (1 - leave);
 
+    updateThermal(th.current, uniforms, { left: L.left, top: L.top - leave * H, width: L.bw, height: L.bh }, L.bh * 0.24, H, state.gl.getPixelRatio(), dt, t, leave < 0.6 && intro > 0.5);
     uniforms.uTime.value = t;
     backUniforms.uTime.value = t;
     uniforms.uIntro.value = intro;

@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
-import { scroll, burn } from "@/lib/store";
+import { scroll, burn, cursor } from "@/lib/store";
 import { DESK, LAYOUT, deskState, activeIndex } from "@/lib/desk";
 import { products } from "@/lib/products";
 import { CALLOUTS, CHAPTERS } from "@/lib/callouts";
@@ -16,7 +16,7 @@ import Footer from "./Footer";
 import Thinker from "./Thinker";
 import HeroSmoke from "./HeroSmoke";
 import BurnSmoke from "./BurnSmoke";
-import HeroDeck from "./HeroDeck";
+import HeroPanel from "./HeroPanel";
 import SpeechBubble from "./SpeechBubble";
 import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
@@ -123,6 +123,11 @@ export default function Site() {
       scroll.mouse.y = -((e.clientY / window.innerHeight) * 2 - 1);
       deskState.pointer.x = e.clientX;
       deskState.pointer.y = e.clientY;
+      if (e.pointerType === "mouse" || e.pointerType === "pen") {
+        cursor.x = e.clientX;
+        cursor.y = e.clientY;
+        cursor.t = performance.now();
+      }
       // the header logo turns to face the pointer
       const logo = document.querySelector(".logo3d-inner");
       document.documentElement.style.setProperty("--px", scroll.mouse.x.toFixed(3));
@@ -313,15 +318,16 @@ export default function Site() {
     const tl = gsap.timeline({ onComplete: () => lenisRef.current?.start() });
     tl.to(scroll, { intro: 1, duration: 1.8, ease: "power3.out" }, 0);
     tl.fromTo(".hb-bubble", { scale: 0, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.9, ease: "back.out(2.2)" }, 1.1);
-    // the card is lowered in on its chains and bounces as they take its weight
-    // the five cards are dealt in, one after another, and settle into the hand
+    // the sheet of paper wipes up into its frame (the tiles pop in on their own, HeroPanel.jsx)
     tl.fromTo(
-      ".hx-card-in",
-      { opacity: 0, y: 260, rotate: (i) => 24 - i * 12, scale: 0.8 },
-      { opacity: 1, y: 0, rotate: 0, scale: 1, duration: 1.1, stagger: 0.09, ease: "back.out(1.4)" },
-      0.75
+      ".hp",
+      { clipPath: "inset(100% 0% 0% 0%)" },
+      { clipPath: "inset(0% 0% 0% 0%)", duration: 1.1, ease: "power4.inOut", clearProps: "clipPath" },
+      0.3
     );
-    tl.fromTo(".hx-badge", { scale: 0, rotate: -130 }, { scale: 1, rotate: -12, duration: 0.9, ease: "back.out(2)" }, 1.5);
+    tl.fromTo(".hp-badge", { scale: 0, rotate: -130 }, { scale: 1, rotate: -12, duration: 0.9, ease: "back.out(2)" }, 1.4);
+    tl.fromTo(".hp-tab", { xPercent: 120, opacity: 0 }, { xPercent: 0, opacity: 1, duration: 0.7, ease: "back.out(1.6)" }, 1.5);
+    tl.fromTo(".hp-scribble path", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.8, ease: "power2.inOut" }, 1.7);
     tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.03, ease: "power4.out" }, 0.55)
       .fromTo(".hero .fade", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, stagger: 0.08, ease: "power3.out" }, "-=0.6")
       .fromTo(".nav", { y: 0, yPercent: -120 }, { y: 0, yPercent: 0, duration: 0.8, ease: "power3.out" }, "-=0.9");
@@ -418,34 +424,15 @@ export default function Site() {
       <main>
         {/* ---------- Hero ---------- */}
         {/* Hero: the 3D heat-map David on the left with his speech bubble, the violet smoke
-            behind, and on the right the line and the hand of cards. */}
+            behind, and on the right a sheet of rolling paper with the line on it. */}
         <section className="hero" id="top">
           <h1 className="sr-only">Toasted: rolling papers with a whole personality</h1>
           {/* David is drawn by the scene (components/scene/HeroDavid.jsx). His bubble lives here. */}
           <SpeechBubble />
           <div className="hero-inner">
-            {/* right of David: the line, and the five pieces of the drop fanned out like a
-                hand of cards (components/HeroDeck.jsx) */}
-            <div className="hx">
-              <p className="hx-kicker fade">
-                <i aria-hidden="true" /> Rolling papers &amp; trays · Made in Mumbai
-              </p>
-              <p className="hx-title">
-                <span><Letters text="One head." /></span>
-                <span className="hx-title-2"><Letters text="Eight moods." /></span>
-              </p>
-              <p className="hx-sub fade">Three papers, two trays, zero chill. Pick a colourway and roll with it.</p>
-              <HeroDeck onProduct={goProduct} />
-              <div className="hx-ctas fade">
-                <a className="hx-cta" href="#drop" onClick={jump("#drop")}>
-                  <span>Shop the drop</span>
-                  <i aria-hidden="true">→</i>
-                </a>
-                <a className="hx-link" href="#thinker" onClick={jump("#thinker")}>
-                  Our story <i aria-hidden="true">↓</i>
-                </a>
-              </div>
-            </div>
+            {/* right of David: a sheet of rolling paper in a frame of pixel tiles, with the
+                line on it (components/HeroPanel.jsx) */}
+            <HeroPanel onShop={() => lenisRef.current?.scrollTo("#drop", { duration: 2.2 })} />
             <a className="hero-scroll fade" href="#thinker" onClick={jump("#thinker")} aria-label="Scroll down">
               <span>Scroll</span>
               <i aria-hidden="true" />

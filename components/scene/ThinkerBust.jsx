@@ -20,6 +20,7 @@ import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { scroll, think } from "@/lib/store";
 import { RELIEF_GLSL } from "./relief";
+import { THERMAL_GLSL, thermalUniforms, updateThermal } from "./thermal";
 
 const DZ = 9;
 const DEPTH = 0.311; // depth/height of the volume map
@@ -66,6 +67,7 @@ const frag = /* glsl */ `
   varying vec2 vUv;
   ${NOISE}
   ${RELIEF_GLSL}
+  ${THERMAL_GLSL}
   float lumAt(vec2 uv, float bias){ return dot(texture2D(uMap, uv, bias).rgb, vec3(0.299, 0.587, 0.114)); }
 
   void main(){
@@ -132,6 +134,8 @@ const frag = /* glsl */ `
     // --- a violet rim where he turns away ---
     float fres = pow(1.0 - max(dot(nv, V), 0.0), 2.4);
     col = mix(col, vec3(0.62, 0.42, 1.0), fres * 0.45);
+    // the thermal light, where the pointer is
+    col = thermal(col, clamp(lum * (0.45 + 0.7 * wrap) * ao, 0.0, 1.0), nv, uTime);
 
     // --- the smoke he forms out of: a pale glowing edge, grainy, drifting ---
     float grain = noise(vUv * 180.0 + uTime * 3.0);
@@ -178,6 +182,7 @@ export function ThinkerBust() {
   const back = useRef();
   const box = useRef(null);
   const look = useRef({ x: 0, y: 0 });
+  const th = useRef({});
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const q = useMemo(() => new THREE.Quaternion(), []);
   const euler = useMemo(() => new THREE.Euler(), []);
@@ -197,6 +202,7 @@ export function ThinkerBust() {
       uDist: { value: DZ },
       uEmber: { value: new THREE.Vector3(EMBER.x, 1 - EMBER.y, EMBER.z) },
       uRot: { value: new THREE.Matrix3() },
+      ...thermalUniforms(),
       uPtr: { value: new THREE.Vector2() },
     }),
     [map, nrm, ratio]
@@ -265,6 +271,7 @@ export function ThinkerBust() {
     think.ember.y = cyp - tmp.y;
     think.ember.w = bw;
 
+    updateThermal(th.current, uniforms, { left: cxp - bw / 2, top: cyp - bh / 2, width: bw, height: bh }, bh * 0.24, H, state.gl.getPixelRatio(), dt, t, show > 0.6);
     uniforms.uTime.value = t;
     uniforms.uShow.value = show;
     uniforms.uHeat.value = think.heat;
