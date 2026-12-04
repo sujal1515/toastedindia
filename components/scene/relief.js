@@ -1,4 +1,4 @@
-// Shared shading for the two relief busts (HeroDavid.jsx, ThinkerBust.jsx), the parts that make
+// Shading for the relief bust (HeroDavid.jsx), the parts that make
 // them read as solid carved stone rather than a picture:
 //   - soft self-shadows: from each point a ray is marched towards the light over the height map
 //     (the blue of the volume map), so curls, brows, nose and beard throw shadows that move as

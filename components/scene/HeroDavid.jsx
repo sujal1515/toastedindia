@@ -25,6 +25,7 @@ import * as THREE from "three";
 import { scroll, ease } from "@/lib/store";
 import { heroLayout } from "@/lib/heroLayout";
 import { RELIEF_GLSL } from "./relief";
+import { LOW } from "@/lib/device";
 import { THERMAL_GLSL, thermalUniforms, updateThermal } from "./thermal";
 
 const DZ = 9; // distance in front of the camera: behind the logo
@@ -303,7 +304,7 @@ export function HeroDavid() {
         <planeGeometry args={[1, 1]} />
       </mesh>
       <mesh ref={mesh} material={material} renderOrder={3}>
-        <planeGeometry args={[1, 1, 270, 320]} />
+        <planeGeometry args={LOW ? [1, 1, 170, 200] : [1, 1, 270, 320]} />
       </mesh>
     </>
   );

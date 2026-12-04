@@ -5,7 +5,7 @@
 // 3D); over him run the bright, moving net of caustics the sun makes through ripples, wrapped
 // round his form (bent by his surface normal) and split a little into colour at the edges, plus
 // white-cyan rims where his surface turns away, and a faint camera grain and scanlines.
-// Shared by components/scene/HeroDavid.jsx and ThinkerBust.jsx.
+// Used by components/scene/HeroDavid.jsx.
 //   GLSL: add THERMAL_GLSL to the fragment shader and call thermal(col, shade, nv, uTime).
 //   JS:   spread thermalUniforms() into the material's uniforms, call updateThermal() each frame
 //         with his box on screen (CSS px).

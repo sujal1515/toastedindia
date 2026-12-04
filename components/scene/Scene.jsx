@@ -13,7 +13,6 @@ import { DeskRoom, roomCamera } from "./Desk";
 import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
 import { HeroDavid } from "./HeroDavid";
-import { ThinkerBust } from "./ThinkerBust";
 import { Booklet, PACK } from "./Booklet";
 import {
   bgVert, bgFrag, paperVert, paperFrag, smokeVert, smokeFrag, logoVert, logoFrag, veilVert, veilFrag,
@@ -113,7 +112,7 @@ function Background() {
     u.uTime.value = state.clock.elapsedTime;
     u.uAspect.value = w / h;
     u.uMouse.value.lerp(scroll.mouse, 0.05);
-    // the hero smoke carries on through the thinker section; the story palette takes over after it
+    // the hero palette gives way to the story palette as the story begins
     const a = ease(seg(scroll.story, 0, 0.4));
     const b = ease(seg(scroll.dive, 0, 0.12));
     ["uDeep", "uMid", "uHot"].forEach((k, i) => {
@@ -651,7 +650,7 @@ export default function Scene() {
       shadows
       dpr={LOW ? [1, 1.25] : [1, 1.75]}
       camera={{ fov: 50, near: 0.05, far: 220, position: [0, 0, 7] }}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      gl={{ antialias: !LOW, powerPreference: "high-performance" }}
       eventSource={source || undefined}
       eventPrefix="client"
     >
@@ -661,7 +660,6 @@ export default function Scene() {
       <Director />
       <Suspense fallback={null}>
         <HeroDavid />
-        <ThinkerBust />
       </Suspense>
       <DeskRoom />
       <SmokeVeil />

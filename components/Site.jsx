@@ -13,8 +13,6 @@ import Gate from "./Gate";
 import { PackBuy, OrderSheet, useBagCount } from "./Order";
 import PaperMenu from "./PaperMenu";
 import Footer from "./Footer";
-import Thinker from "./Thinker";
-import HeroSmoke from "./HeroSmoke";
 import BurnSmoke from "./BurnSmoke";
 import HeroTicket from "./HeroTicket";
 import SpeechBubble from "./SpeechBubble";
@@ -153,10 +151,7 @@ export default function Site() {
         end: "bottom top",
         onUpdate: (self) => {
           scroll.heroLeave = self.progress;
-          // the hero already has the big logo: the small header logo waits until the hero has gone
-          document.documentElement.classList.toggle("at-hero", self.progress < 0.7);
         },
-        onRefresh: (self) => document.documentElement.classList.toggle("at-hero", self.progress < 0.7),
       });
 
 
@@ -339,12 +334,7 @@ export default function Site() {
     lenisRef.current?.scrollTo(top, { duration: 1.6 });
   };
 
-  // each product has its own screen in the sideways drop: scroll to it
-  const goProduct = (i) => {
-    const el = document.querySelector(".drop");
-    const slid = ((el.offsetHeight - window.innerHeight) * DROP_SLIDE) / (DROP_SLIDE + DROP_BURN);
-    lenisRef.current?.scrollTo(el.offsetTop + slid * ((i + 1) / products.length), { duration: 2.4 });
-  };
+
 
   const jump = (sel) => (e) => {
     e.preventDefault();
@@ -430,19 +420,14 @@ export default function Site() {
             {/* right of David: a ticket for the drop, on cotton paper, with a round postage
                 stamp in the corner (components/HeroTicket.jsx) */}
             <HeroTicket onShop={() => lenisRef.current?.scrollTo("#drop", { duration: 2.2 })} />
-            <a className="hero-scroll fade" href="#thinker" onClick={jump("#thinker")} aria-label="Scroll down">
+            <a className="hero-scroll fade" href="#story" onClick={jump("#story")} aria-label="Scroll down">
               <span>Scroll</span>
               <i aria-hidden="true" />
             </a>
           </div>
         </section>
 
-        {/* smoke rolls in as the hero leaves, and the thinker appears out of it */}
-        <HeroSmoke />
         <BurnSmoke />
-
-        {/* ---------- The thinker: between the hero and the paper box ---------- */}
-        <Thinker />
 
         {/* ---------- Scroll story ---------- */}
         <section className="story" id="story">
@@ -574,7 +559,6 @@ export default function Site() {
         <Footer
           links={NAV_LINKS}
           onJump={(sel) => lenisRef.current?.scrollTo(sel, { duration: 2.2 })}
-          onProduct={goProduct}
         />
       </main>
     </div>
