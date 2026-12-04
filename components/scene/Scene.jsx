@@ -392,7 +392,7 @@ function Director() {
     const stageY = narrow ? 1.35 / fit : ((compact ? 0.38 : 0.1) * viewport.height) / 2 / fit;
     const stageScale = narrow ? 0.43 / fit : compact ? 0.4 : Math.min(0.52, 0.12 * viewport.aspect + 0.32);
     scroll.stage.set((stageX * fit) / 6.53, (stageY * fit) / 6.53);
-    // the hero's cream card carries the logo now, so the 3D logo stays hidden
+    // the hero has the logo in the nav and on its sticker, so the 3D logo stays hidden
     hero.current.visible = false;
     hero.current.position.y = heroOut * 7;
     hero.current.scale.setScalar(1 - heroOut * 0.5);

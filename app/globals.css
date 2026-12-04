@@ -422,47 +422,135 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 }
 @keyframes heroBob { 0%, 100% { transform: translate(0, 0) rotate(-2deg); } 50% { transform: translate(4px, -7px) rotate(-3.2deg); } }
 
-/* the card, middle right: burnt parchment hanging on two chains (components/BurntCard.jsx
-   draws the paper and the chains, and swings it) */
 .hero-inner { position: absolute; inset: 0; pointer-events: none; }
 .hero-inner a { pointer-events: auto; }
-.hero-copy { position: absolute; left: 69%; top: 57%; translate: -50% -50%; width: clamp(380px, 34vw, 540px); }
-.hero-card-wrap { opacity: 0; }
-.hero-card {
-  position: relative; text-align: center; transform-origin: 50% 8%;
-  padding: clamp(64px, 5.2vw, 80px) clamp(52px, 4.8vw, 72px) clamp(56px, 4.8vw, 72px);
-  color: #1a120b;
-}
-.hc-paper { position: absolute; left: -56px; top: -56px; width: calc(100% + 112px); height: calc(100% + 112px); pointer-events: none; }
-.hc-content { position: relative; }
-.hc-hole { position: absolute; width: 2px; height: 2px; margin: -1px 0 0 -1px; pointer-events: none; }
 .hero-smoke { position: fixed; inset: 0; z-index: 6; width: 100%; height: 100%; pointer-events: none; visibility: hidden; }
 .burn-smoke { position: fixed; inset: 0; z-index: 6; width: 100%; height: 100%; pointer-events: none; visibility: hidden; }
 /* once the last panel has burnt away, the drop left behind the smoke is dark, like the footer */
 .drop.burnt { background: #0b0812; }
 .drop.burnt .sticky { visibility: hidden; }
-.hc-chains { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
-.hero-copy { z-index: 1; }
-.hero-card-logo {
-  display: block; width: clamp(60px, 5vw, 76px); aspect-ratio: 1720 / 1000; margin: 0 auto; background: #1a120b;
+.hero-scroll:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; }
+
+/* ---------- hero, right of David: the line, and the hand of cards (components/HeroDeck.jsx) ---------- */
+.hx {
+  position: absolute; z-index: 1; left: 57%; right: max(3.6vw, 28px); top: 0; bottom: 0;
+  padding: clamp(92px, 13vh, 130px) 0 clamp(20px, 5vh, 56px); /* centred in the room below the nav */
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: start; color: var(--cream);
+}
+.hx-kicker {
+  display: flex; align-items: center; gap: 10px;
+  font-family: "Archivo Black", sans-serif; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; white-space: nowrap;
+  color: rgba(246, 240, 220, 0.72); pointer-events: none;
+}
+.hx-kicker i { width: 8px; height: 8px; border-radius: 50%; background: var(--coral); animation: hxPulse 2.2s ease-out infinite; }
+@keyframes hxPulse { 0% { box-shadow: 0 0 0 0 rgba(255, 77, 77, 0.65); } 70%, 100% { box-shadow: 0 0 0 10px rgba(255, 77, 77, 0); } }
+.hx-title { margin: clamp(12px, 1.5vw, 20px) 0 clamp(10px, 1.2vw, 16px); text-transform: uppercase; }
+.hx-title > span { display: block; white-space: nowrap; }
+.hx-title-2 { color: var(--coral); transform: skewX(-8deg); transform-origin: 0 100%; }
+.hx-title-2 .ch > span { text-shadow: 0.04em 0.05em 0 #160e2e; }
+.hx-sub { max-width: 27em; font-size: clamp(15px, 1.12vw, 18px); line-height: 1.5; color: rgba(246, 240, 220, 0.78); text-wrap: balance; }
+
+/* the hand: five cards fanned round a point well below them; it sways a little while it waits,
+   spreads when pointed at, and leans after the pointer (--lx, --ly, from HeroDeck.jsx) */
+.hx-deck {
+  --cw: clamp(80px, min(10.4vw, 19vh), 172px); --ang: 10deg;
+  position: relative; width: min(100%, calc(var(--cw) * 4.1)); height: calc(var(--cw) * 1.62);
+  margin: clamp(14px, 2.6vh, 30px) 0 clamp(16px, 2.6vh, 30px); perspective: 1000px;
+}
+.hx-deck:hover { --ang: 13.5deg; }
+.hx-deck::before { /* a warm glow behind the hand */
+  content: ""; position: absolute; left: 50%; top: 58%; width: calc(var(--cw) * 3.6); aspect-ratio: 1.6; translate: -50% -50%;
+  background: radial-gradient(closest-side, rgba(255, 77, 77, 0.34), rgba(122, 58, 140, 0.18) 55%, transparent);
+  filter: blur(18px); pointer-events: none;
+}
+.hx-hand {
+  position: absolute; inset: 0; transform-style: preserve-3d;
+  transform: rotateY(calc(var(--lx, 0) * 9deg)) rotateX(calc(var(--ly, 0) * -7deg));
+}
+.hx-sway { animation: hxSway 6s ease-in-out infinite; }
+@keyframes hxSway { 0%, 100% { rotate: -1.2deg; } 50% { rotate: 1.2deg; } }
+.hx-card {
+  position: absolute; left: calc(50% - var(--cw) / 2); bottom: calc(var(--cw) * 0.08); width: var(--cw);
+  transform-origin: 50% 270%;
+  transform: rotate(calc(var(--i) * var(--ang))) translateY(calc(var(--lift, 0) * var(--cw) * -0.26)) scale(calc(1 + var(--lift, 0) * 0.06));
+  transition: transform 0.55s cubic-bezier(.2, .9, .3, 1.25);
+  -webkit-tap-highlight-color: transparent;
+}
+.hx-card:hover, .hx-card:focus-visible { --lift: 1; z-index: 5; }
+.hx-card:focus-visible { outline: none; }
+.hx-card:focus-visible .hx-card-in { outline: 3px solid var(--sun); outline-offset: 3px; }
+.hx-card-in {
+  display: block; padding: calc(var(--cw) * 0.04) calc(var(--cw) * 0.04) 0; border-radius: calc(var(--cw) * 0.08);
+  background: var(--bg); color: var(--ink);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 calc(var(--cw) * 0.1) calc(var(--cw) * 0.24) rgba(8, 4, 24, 0.55);
+}
+.hx-shot { display: block; aspect-ratio: 880 / 760; border-radius: calc(var(--cw) * 0.05); overflow: hidden; background: #000; }
+.hx-shot img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.7s cubic-bezier(.2, .8, .2, 1); user-select: none; }
+.hx-card:hover .hx-shot img { transform: scale(1.1); }
+.hx-tag { display: grid; gap: calc(var(--cw) * 0.03); padding: calc(var(--cw) * 0.07) calc(var(--cw) * 0.03) calc(var(--cw) * 0.08); text-align: left; }
+.hx-tag b { display: grid; font-family: "Only Organic", sans-serif; font-weight: 400; font-size: calc(var(--cw) * 0.1); line-height: 0.98; text-transform: uppercase; white-space: nowrap; }
+.hx-tag b span { color: var(--accent); }
+.hx-tag em { font-style: normal; font-family: "Archivo Black", sans-serif; font-size: calc(var(--cw) * 0.056); letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.7; }
+/* the sticker on the corner of the hand */
+.hx-badge {
+  position: absolute; z-index: 6; left: calc(50% + var(--cw) * 1.05); top: calc(var(--cw) * -0.2);
+  width: calc(var(--cw) * 0.8); aspect-ratio: 1; border-radius: 50%;
+  display: grid; place-items: center; background: var(--sun); color: var(--night);
+  box-shadow: 0 5px 0 #c3940e, 0 16px 30px rgba(8, 4, 24, 0.4); pointer-events: none;
+}
+.hx-badge svg { position: absolute; inset: 0; width: 100%; height: 100%; animation: spin 20s linear infinite; }
+.hx-badge text { font-family: "Archivo Black", sans-serif; font-size: 10.6px; text-transform: uppercase; fill: currentColor; }
+.hx-badge i {
+  width: 46%; aspect-ratio: 1720 / 1000; background: var(--night);
   -webkit-mask: url(/logo-letters.png) center / contain no-repeat; mask: url(/logo-letters.png) center / contain no-repeat;
 }
-.hero-card-title {
-  margin: clamp(12px, 1.5vw, 20px) 0 clamp(10px, 1.1vw, 14px);
-  font-family: var(--font-display); font-size: clamp(25px, 2.6vw, 41px); line-height: 1.02; letter-spacing: -0.01em; text-transform: uppercase;
-}
-.hero-card-title > span { display: block; white-space: nowrap; }
-.hero-card-sub { max-width: 30em; margin: 0 auto clamp(18px, 2vw, 24px); font-size: clamp(13px, 1.02vw, 15.5px); line-height: 1.45; color: #5a3f27; }
-.hero-card-cta {
-  display: inline-flex; align-items: center; gap: 14px; padding: 15px 22px;
-  background: var(--night); color: var(--cream); box-shadow: 5px 5px 0 var(--coral);
-  font-family: var(--font-display); font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+.hx-ctas { display: flex; align-items: center; flex-wrap: wrap; gap: 14px clamp(16px, 2vw, 30px); pointer-events: auto; }
+.hx-cta {
+  display: inline-flex; align-items: center; gap: 14px; padding: 17px 26px 16px;
+  background: var(--coral); color: #fff; box-shadow: 5px 5px 0 var(--sun);
+  font-family: "Archivo Black", sans-serif; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
   transition: transform 0.25s cubic-bezier(.2, .9, .3, 1.4), box-shadow 0.25s;
 }
-.hero-card-cta i { font-style: normal; font-family: var(--font-body); font-weight: 700; transition: transform 0.3s cubic-bezier(.2, .9, .3, 1.4); }
-.hero-card-cta:hover { transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--coral); }
-.hero-card-cta:hover i { transform: translateX(4px); }
-.hero-card-cta:focus-visible, .hero-scroll:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; }
+.hx-cta i { font-style: normal; transition: transform 0.3s cubic-bezier(.2, .9, .3, 1.4); }
+.hx-cta:hover { transform: translate(-3px, -3px); box-shadow: 8px 8px 0 var(--sun); }
+.hx-cta:hover i { transform: translateX(5px); }
+.hx-link {
+  display: inline-flex; gap: 8px; padding: 6px 0 5px; border-bottom: 1.5px solid rgba(246, 240, 220, 0.35);
+  font-weight: 700; font-size: 13.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cream);
+  transition: color 0.2s, border-color 0.2s;
+}
+.hx-link i { font-style: normal; transition: transform 0.3s; }
+.hx-link:hover { color: var(--sun); border-color: var(--sun); }
+.hx-link:hover i { transform: translateY(3px); }
+.hx-cta:focus-visible, .hx-link:focus-visible { outline: 2px solid var(--sun); outline-offset: 4px; }
+.hx-deck { pointer-events: auto; }
+/* short screens (laptops with the browser chrome, phones on their side): tighter */
+@media (max-height: 640px) and (min-aspect-ratio: 5/4) {
+  .hx-kicker { font-size: 10.5px; letter-spacing: 0.14em; }
+  .hx-sub { display: none; }
+  .hx-cta { padding: 13px 18px 12px; font-size: 12px; }
+  .hx-link { font-size: 12px; }
+}
+/* squarer screens: David takes a little more room */
+@media (min-aspect-ratio: 5/4) and (max-aspect-ratio: 8/5) {
+  .hx { left: 60%; right: max(2.6vw, 20px); padding: 22vh 0 3vh; } /* below the bubble */
+  .hx-kicker { font-size: 10.5px; letter-spacing: 0.13em; }
+  .hx-deck { --cw: clamp(80px, min(10.4vw, 19vh), 150px); }
+}
+/* tall screens and phones: everything up top, centred, David along the bottom */
+@media (max-aspect-ratio: 5/4) {
+  .hx { left: var(--pad); right: var(--pad); bottom: auto; padding: clamp(82px, 11vh, 130px) 0 0; align-content: start; justify-items: center; text-align: center; }
+  .hx-kicker { font-size: clamp(9px, 2.55vw, 12px); letter-spacing: 0.12em; }
+  .hx-title { margin: 12px 0 10px; }
+  .hx-sub { font-size: 14.5px; max-width: 25em; }
+  .hx-deck { --cw: clamp(76px, 20vw, 132px); margin: 14px auto 12px; }
+  .hx-ctas { justify-content: center; }
+  .hx-cta { padding: 14px 20px 13px; font-size: 12.5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-sway, .hx-badge svg, .hx-kicker i { animation: none; }
+}
+
 .ch { display: inline-block; overflow: hidden; vertical-align: top; padding: 0.06em 0.12em 0.14em 0; margin-right: -0.12em; }
 .ch > span { display: inline-block; transform: translateY(115%); }
 .fade { opacity: 0; }
@@ -478,24 +566,7 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .hero-scroll i::after { content: ""; position: absolute; left: 0; top: -40%; width: 100%; height: 40%; background: var(--coral); animation: scrollCue 1.8s cubic-bezier(.6, 0, .4, 1) infinite; }
 @keyframes scrollCue { to { top: 100%; } }
 
-/* squarer screens (5:4 to 16:10): the card sits a little lower and further right, clear of the bubble */
-@media (min-aspect-ratio: 5/4) and (max-aspect-ratio: 8/5) {
-  .hero-copy { left: 72%; top: 58%; width: clamp(340px, 38vw, 480px); }
-  .hero-card-title { font-size: clamp(24px, 2.85vw, 37px); }
-  .hero-scroll { left: 80%; }
-}
-/* tall screens: the card up top, David along the bottom */
-@media (max-aspect-ratio: 5/4) {
-  .hero-copy { left: 50%; top: 36%; width: min(90vw, 430px); }
-  .hero-card { padding: 46px 36px 40px; }
-  .hero-card-title { font-size: clamp(24px, 7vw, 37px); }
-  .hero-card-cta { padding: 13px 18px; font-size: 12.5px; }
-  .hero-scroll { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-}
-
-
+@media (max-aspect-ratio: 5/4) { .hero-scroll { display: none; } }
 
 /* ---------- story ---------- */
 .story { height: 1150vh; }
@@ -544,6 +615,9 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 .dive { height: 1300vh; }
 .dive .sticky { pointer-events: none; }
 
+.hx-title { font-size: clamp(30px, min(3.9vw, 7.4vh), 76px); line-height: 0.98; }
+@media (min-aspect-ratio: 5/4) and (max-aspect-ratio: 8/5) { .hx-title { font-size: clamp(28px, min(3.7vw, 7vh), 60px); } }
+@media (max-aspect-ratio: 5/4) { .hx-title { font-size: clamp(28px, 9vw, 66px); } }
 /* "Step inside the sesh." — centred over the room, in the logo's lettering */
 .desk-intro {
   position: absolute; left: 0; right: 0; top: 50%; transform: translateY(calc(-50% - var(--out, 0) * 60px));
@@ -1331,7 +1405,7 @@ html.at-hero .logo3d { opacity: 0; pointer-events: none; }
 body { font-synthesis: none; letter-spacing: 0; }
 /* the loud moments */
 .chapter h2, .desk-card h3, .desk-finale h2, .panel-intro h2, .panel-copy h2,
-.hero-card-title, .ft-word, .ft-head, .hb-bubble-in span, .sheet-empty-big, .done-big, .pm-body li b {
+.hx-title, .ft-word, .ft-head, .hb-bubble-in span, .sheet-empty-big, .done-big, .pm-body li b {
   font-family: "Only Organic", "Archivo", sans-serif;
   line-height: 1;
   letter-spacing: 0.01em;

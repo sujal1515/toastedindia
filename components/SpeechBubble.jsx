@@ -30,18 +30,15 @@ export default function SpeechBubble() {
         x = w - bw - 14;
         y = L.top + 0.02 * L.bh;
       } else {
-        // beside the top of his head, the tail just touching the curls (as on the poster), above
-        // the card; a little smaller and higher on squarer screens, where the card is closer
+        // beside the top of his head, the tail just touching the curls (as on the poster); a
+        // little higher on squarer screens, where the words are closer
         const compact = w / h < 1.6;
         bw = 0.36 * L.bw;
         x = L.left + 0.95 * L.bw;
         y = L.top - (compact ? 0.1 : 0.05) * L.bh;
-        // keep it clear of the card's left chain (it hangs from above the hole, 15% into the card)
-        const copy = document.querySelector(".hero-copy");
-        if (copy) {
-          const r = copy.getBoundingClientRect();
-          x = Math.min(x, r.left + 0.15 * r.width - bw - 22);
-        }
+        // keep it clear of the words and the hand of cards on the right
+        const copy = document.querySelector(".hx");
+        if (copy) x = Math.min(x, copy.getBoundingClientRect().left - bw - 14);
         // keep it on screen and clear of the header
         x = Math.min(x, w - bw - 16);
         y = Math.max(y, 112);

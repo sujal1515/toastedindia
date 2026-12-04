@@ -16,7 +16,7 @@ import Footer from "./Footer";
 import Thinker from "./Thinker";
 import HeroSmoke from "./HeroSmoke";
 import BurnSmoke from "./BurnSmoke";
-import BurntCard from "./BurntCard";
+import HeroDeck from "./HeroDeck";
 import SpeechBubble from "./SpeechBubble";
 import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
@@ -314,7 +314,14 @@ export default function Site() {
     tl.to(scroll, { intro: 1, duration: 1.8, ease: "power3.out" }, 0);
     tl.fromTo(".hb-bubble", { scale: 0, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.9, ease: "back.out(2.2)" }, 1.1);
     // the card is lowered in on its chains and bounces as they take its weight
-    tl.fromTo(".hero-card-wrap", { opacity: 0, y: -520 }, { opacity: 1, y: 0, duration: 1.6, ease: "elastic.out(1, 0.55)" }, 0.2);
+    // the five cards are dealt in, one after another, and settle into the hand
+    tl.fromTo(
+      ".hx-card-in",
+      { opacity: 0, y: 260, rotate: (i) => 24 - i * 12, scale: 0.8 },
+      { opacity: 1, y: 0, rotate: 0, scale: 1, duration: 1.1, stagger: 0.09, ease: "back.out(1.4)" },
+      0.75
+    );
+    tl.fromTo(".hx-badge", { scale: 0, rotate: -130 }, { scale: 1, rotate: -12, duration: 0.9, ease: "back.out(2)" }, 1.5);
     tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.03, ease: "power4.out" }, 0.55)
       .fromTo(".hero .fade", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, stagger: 0.08, ease: "power3.out" }, "-=0.6")
       .fromTo(".nav", { y: 0, yPercent: -120 }, { y: 0, yPercent: 0, duration: 0.8, ease: "power3.out" }, "-=0.9");
@@ -327,6 +334,13 @@ export default function Site() {
     const el = document.querySelector(".dive");
     const top = el.offsetTop + (el.offsetHeight - window.innerHeight) * DESK.centers[i];
     lenisRef.current?.scrollTo(top, { duration: 1.6 });
+  };
+
+  // each product has its own screen in the sideways drop: scroll to it
+  const goProduct = (i) => {
+    const el = document.querySelector(".drop");
+    const slid = ((el.offsetHeight - window.innerHeight) * DROP_SLIDE) / (DROP_SLIDE + DROP_BURN);
+    lenisRef.current?.scrollTo(el.offsetTop + slid * ((i + 1) / products.length), { duration: 2.4 });
   };
 
   const jump = (sel) => (e) => {
@@ -404,26 +418,34 @@ export default function Site() {
       <main>
         {/* ---------- Hero ---------- */}
         {/* Hero: the 3D heat-map David on the left with his speech bubble, the violet smoke
-            behind, and a burnt Toasted rolling paper hanging on silver chains middle right. */}
+            behind, and on the right the line and the hand of cards. */}
         <section className="hero" id="top">
           <h1 className="sr-only">Toasted: rolling papers with a whole personality</h1>
           {/* David is drawn by the scene (components/scene/HeroDavid.jsx). His bubble lives here. */}
           <SpeechBubble />
           <div className="hero-inner">
-            {/* the card: a Toasted rolling paper, burnt at every edge, hanging on two chains,
-                middle right (it carries the logo) */}
-            <BurntCard>
-                  <span className="hero-card-logo" role="img" aria-label="Toasted" />
-                  <p className="hero-card-title">
-                    <span><Letters text="One head." /></span>
-                    <span><Letters text="Eight moods." /></span>
-                  </p>
-                  <p className="hero-card-sub fade">Three papers, two trays, zero chill. Pick a colourway and roll with it.</p>
-                  <a className="hero-card-cta fade" href="#drop" onClick={jump("#drop")}>
-                    <span>Shop the drop</span>
-                    <i aria-hidden="true">→</i>
-                  </a>
-            </BurntCard>
+            {/* right of David: the line, and the five pieces of the drop fanned out like a
+                hand of cards (components/HeroDeck.jsx) */}
+            <div className="hx">
+              <p className="hx-kicker fade">
+                <i aria-hidden="true" /> Rolling papers &amp; trays · Made in Mumbai
+              </p>
+              <p className="hx-title">
+                <span><Letters text="One head." /></span>
+                <span className="hx-title-2"><Letters text="Eight moods." /></span>
+              </p>
+              <p className="hx-sub fade">Three papers, two trays, zero chill. Pick a colourway and roll with it.</p>
+              <HeroDeck onProduct={goProduct} />
+              <div className="hx-ctas fade">
+                <a className="hx-cta" href="#drop" onClick={jump("#drop")}>
+                  <span>Shop the drop</span>
+                  <i aria-hidden="true">→</i>
+                </a>
+                <a className="hx-link" href="#thinker" onClick={jump("#thinker")}>
+                  Our story <i aria-hidden="true">↓</i>
+                </a>
+              </div>
+            </div>
             <a className="hero-scroll fade" href="#thinker" onClick={jump("#thinker")} aria-label="Scroll down">
               <span>Scroll</span>
               <i aria-hidden="true" />
@@ -568,12 +590,7 @@ export default function Site() {
         <Footer
           links={NAV_LINKS}
           onJump={(sel) => lenisRef.current?.scrollTo(sel, { duration: 2.2 })}
-          onProduct={(i) => {
-            // each product has its own screen in the sideways drop: scroll to it
-            const el = document.querySelector(".drop");
-            const slid = (el.offsetHeight - window.innerHeight) * DROP_SLIDE / (DROP_SLIDE + DROP_BURN);
-            lenisRef.current?.scrollTo(el.offsetTop + slid * ((i + 1) / products.length), { duration: 2.4 });
-          }}
+          onProduct={goProduct}
         />
       </main>
     </div>
