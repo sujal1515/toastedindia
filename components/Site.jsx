@@ -106,7 +106,13 @@ export default function Site() {
       tipName.textContent = `${products[i].name} ${products[i].name2}`;
       const focused = i === deskState.focus;
       const pack = LAYOUT[i].type === "pack";
-      tipHint.textContent = !focused ? "Click to take a closer look" : pack ? "Drag to spin · click to open or close" : "Drag to spin";
+      tipHint.textContent = !focused
+        ? "Click to take a closer look"
+        : LAYOUT[i].fold
+          ? "Drag to spin · click to fold or unfold"
+          : pack
+            ? "Drag to spin · click to open or close"
+            : "Drag to spin";
       tip.style.transform = `translate3d(${deskState.pointer.x + 18}px, ${deskState.pointer.y + 18}px, 0)`;
     };
     gsap.ticker.add(follow);
@@ -476,10 +482,22 @@ export default function Site() {
                   <span className="desk-card-n">{String(i + 1).padStart(2, "0")} / 05 — {p.kind}</span>
                   <h3>{p.name} <span className="outline">{p.name2}</span></h3>
                   <p className="desk-card-inc">{p.includes}</p>
+                  {/* the pack on the desk shows its outside, then opens to show its inside */}
+                  {LAYOUT[i].fold && (
+                    <p className="desk-card-view" aria-hidden="true">
+                      <span data-v="out">Outside</span>
+                      <i />
+                      <span data-v="in">Inside</span>
+                    </p>
+                  )}
                   <p className="desk-card-q">{p.quality}</p>
                   <PackBuy product={p} size={sizeOf(p.slug)} onSize={pickSize(p.slug)} tabIndex={active === i ? 0 : -1} />
                   <p className="desk-card-hint">
-                    {LAYOUT[i].type === "pack" ? "Drag to spin · click the pack to open or close it" : "Drag to spin it"}
+                    {LAYOUT[i].fold
+                      ? "Drag to spin · click the pack to fold it shut or open it up"
+                      : LAYOUT[i].type === "pack"
+                        ? "Drag to spin · click the pack to open or close it"
+                        : "Drag to spin it"}
                   </p>
                   <div className="desk-card-nav">
                     <button onClick={() => focusProduct(i - 1)} disabled={i === 0} data-cursor tabIndex={active === i ? 0 : -1}>← Prev</button>

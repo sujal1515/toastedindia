@@ -712,6 +712,14 @@ a.tc-url:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 .desk-card-buy b { font-family: var(--font-display); font-weight: 400; font-size: 34px; line-height: 1; }
 .desk-card-buy small { display: block; font-family: var(--font-body); font-size: 10px; font-weight: 700; letter-spacing: 0.2em; opacity: 0.55; margin-top: 4px; }
 .desk-card-hint { font-size: 12px; opacity: 0.6; margin-top: 12px; }
+/* Outside / Inside: which side of the pack it's showing (set on <html> by the 3D pack) */
+.desk-card-view { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; }
+.desk-card-view span { opacity: 0.35; transition: opacity 0.4s, color 0.4s; }
+.desk-card-view i { position: relative; width: 34px; height: 1.5px; background: rgba(13, 10, 22, 0.2); overflow: hidden; }
+.desk-card-view i::after { content: ""; position: absolute; inset: 0; background: var(--coral); transform: scaleX(0); transform-origin: left; transition: transform 0.9s cubic-bezier(0.65, 0, 0.35, 1); }
+html:not([data-pack-view="in"]) .desk-card-view [data-v="out"],
+html[data-pack-view="in"] .desk-card-view [data-v="in"] { opacity: 1; color: var(--coral); }
+html[data-pack-view="in"] .desk-card-view i::after { transform: scaleX(1); }
 .desk-card-nav { display: flex; justify-content: space-between; margin-top: 10px; }
 .desk-card-nav button { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 6px 0; color: var(--indigo); }
 .desk-card-nav button:hover { color: var(--coral); }

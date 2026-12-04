@@ -4,6 +4,7 @@
 // with all five Toasted products on it. Everything here is interactive:
 //   - hover a product and it lifts; click it and the camera flies to it
 //   - drag a focused product to spin it; click a focused pack to open or close it
+//   - Puff N Tough and Bombay Blaze stand up and show themselves off, outside then inside
 //   - type on your real keyboard and the 3D keys press, and the monitor shows what you type
 //   - click the lamp to switch it off and on
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -21,6 +22,7 @@ import {
   legendTexture, paintMonitor, MONITOR, normalMapOf, leatherTexture, clothTexture, pagesTexture, boucleTexture, knitTexture,
 } from "./deskTextures";
 import { Logo3D } from "./Logo3D";
+import { FoldPack } from "./FoldPack";
 import { steamVert, steamFrag } from "./shaders";
 
 const C = { indigo: "#3a2f5f", violet: "#4b3f85", coral: "#ff4d4d", cream: "#f6f0dc", sun: "#ffd23f" };
@@ -367,10 +369,14 @@ function Grinder(props) {
 
 function ProductItem({ i }) {
   const def = LAYOUT[i];
+  // Puff N Tough and Bombay Blaze are built from their print files, and stand up to show
+  // themselves off (outside, then inside) when the camera parks on them
+  const fold = def.fold;
   const root = useRef();
   const tilt = useRef();
   const turn = useRef();
   const lid = useRef();
+  const grinder = useRef();
   const anim = useRef({ hover: 0, lid: 0 });
 
   useFrame((state, dt) => {
@@ -382,7 +388,10 @@ function ProductItem({ i }) {
     if (deskState.drag?.i !== i) deskState.spin[i] = damp(deskState.spin[i], 0, 1.4, dt);
     root.current.position.set(def.pos[0], f * LIFT[def.type] + a.hover * 0.05 + Math.sin(t * 1.3 + i) * 0.012 * f, def.pos[2]);
     root.current.scale.setScalar(1 + a.hover * 0.03);
-    tilt.current.rotation.x = f * TILT[def.type];
+    // (the grinder stays down on the desk while the pack lifts)
+    if (grinder.current) grinder.current.position.y = -root.current.position.y;
+    // a folding pack stands up by itself, and only leans back a little to face the camera
+    tilt.current.rotation.x = fold ? -0.38 * f : f * TILT[def.type];
     turn.current.rotation.y = lerp(def.yaw, 0, f) + deskState.spin[i] + Math.sin(t * 0.45 + i) * 0.16 * f;
     if (lid.current) {
       const target = f > 0.5 ? (deskState.open[i] ? 1.95 : 0) : a.hover * 0.45;
@@ -420,16 +429,19 @@ function ProductItem({ i }) {
     <group ref={root} {...handlers}>
       <group ref={tilt}>
         <group ref={turn}>
-          {def.type === "pack" ? (
-            <>
-              <PackModel slug={def.slug} lidRef={lid} />
-              {def.slug === "bombay-blaze" && <Grinder position={[-0.5, 0, 0.14]} />}
-            </>
+          {fold ? (
+            <Suspense fallback={null}>
+              <FoldPack slug={def.slug} i={i} />
+            </Suspense>
+          ) : def.type === "pack" ? (
+            <PackModel slug={def.slug} lidRef={lid} />
           ) : (
             <TrayModel slug={def.slug} />
           )}
         </group>
       </group>
+      {/* the grinder that comes with Bombay Blaze stays on the desk beside it */}
+      {def.slug === "bombay-blaze" && <Grinder ref={grinder} position={[-0.66, 0, -0.26]} />}
     </group>
   );
 }
