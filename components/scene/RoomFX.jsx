@@ -28,7 +28,7 @@ export function RoomFX() {
     if (inRoom !== on) setOn(inRoom);
     const effect = dof.current;
     if (!effect?.target) return;
-    // focus on the product in the spotlight, or the middle of the desk
+    // focus on the product in the spotlight, or the middle of the table
     let best = -1;
     let amt = 0;
     LAYOUT.forEach((_, i) => {
@@ -41,7 +41,7 @@ export function RoomFX() {
     if (best >= 0 && amt > 0.2) {
       const p = LAYOUT[best].pos;
       aim.set(ROOM[0] + p[0], ROOM[1] + LIFT[LAYOUT[best].type], ROOM[2] + p[2]);
-    } else aim.set(ROOM[0], ROOM[1] + 0.2, ROOM[2] - 0.2);
+    } else aim.set(ROOM[0], ROOM[1] + 0.1, ROOM[2]);
     effect.target.lerp(aim, 1 - Math.exp(-6 * dt));
     // shallow focus while a product has the stage, deep focus for the wide shots
     effect.bokehScale = lerp(1.2, 5.5, amt);

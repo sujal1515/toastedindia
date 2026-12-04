@@ -7,7 +7,7 @@ const INK = { indigo: "#3a2f5f", violet: "#4b3f85", coral: "#ff4d4d", cream: "#f
 /* ------------------------------------------------------------------ */
 /* Shared assets: fonts and the logo                                    */
 /* ------------------------------------------------------------------ */
-const assets = { mask: null, fonts: { display: "Impact, sans-serif", body: "Arial, sans-serif" } };
+export const assets = { mask: null, fonts: { display: "Impact, sans-serif", body: "Arial, sans-serif" } };
 let readyPromise;
 
 const loadImg = (src) =>
@@ -97,7 +97,7 @@ export function drawLogo(ctx, cx, cy, w, { swoosh = true, swooshColor = INK.cora
   ctx.restore();
 }
 
-function spacedText(ctx, text, x, y, spacing, align = "center") {
+export function spacedText(ctx, text, x, y, spacing, align = "center") {
   const chars = [...text];
   const widths = chars.map((c) => ctx.measureText(c).width);
   const total = widths.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1);
@@ -111,7 +111,7 @@ function spacedText(ctx, text, x, y, spacing, align = "center") {
   ctx.textAlign = prev;
 }
 
-function roundRect(ctx, x, y, w, h, r) {
+export function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
 }
@@ -128,7 +128,7 @@ function star4(ctx, x, y, r, color) {
   ctx.fill();
 }
 
-function grain(ctx, w, h, amount, alpha) {
+export function grain(ctx, w, h, amount, alpha) {
   for (let i = 0; i < amount; i++) {
     ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
     ctx.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5);
@@ -136,7 +136,7 @@ function grain(ctx, w, h, amount, alpha) {
 }
 
 // Seeded random so artwork looks the same on every visit.
-function rng(seed) {
+export function rng(seed) {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }

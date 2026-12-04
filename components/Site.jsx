@@ -44,7 +44,7 @@ export default function Site() {
   const lenisRef = useRef(null);
   const [gate, setGate] = useState("up"); // up (age gate / loader showing) | done
   const [active, setActive] = useState(-1);
-  // chosen pack size per product (shared by the desk cards and the drop panels)
+  // chosen pack size per product (shared by the lounge cards and the drop panels)
   const [sizes, setSizes] = useState({});
   const sizeOf = (slug) => sizes[slug] ?? 1;
   const pickSize = (slug) => (n) => setSizes((s) => ({ ...s, [slug]: n }));
@@ -183,7 +183,7 @@ export default function Site() {
         },
       });
 
-      // dive into the smoke, then the desk
+      // dive into the smoke, then the lounge
       let last = -1;
       const fadeWin = (p, a, b, edge = 0.02) => Math.min(gsap.utils.clamp(0, 1, (p - a) / edge), gsap.utils.clamp(0, 1, (b - p) / edge));
       const show = (sel, o) => {
@@ -458,7 +458,7 @@ export default function Site() {
           </div>
         </section>
 
-        {/* ---------- Dive: through the smoke and onto the desk ---------- */}
+        {/* ---------- Dive: through the smoke and into the lounge ---------- */}
         <section className="dive" id="dive">
           <div className="sticky">
             <div className="desk-vignette" aria-hidden="true" />
@@ -473,7 +473,7 @@ export default function Site() {
                   </span>
                 ))}
               </h2>
-              <p className="desk-step-sub">Everything we make, on one desk.</p>
+              <p className="desk-step-sub">Everything we make, on one table.</p>
             </div>
 
             <div className="desk-ui">
@@ -482,7 +482,7 @@ export default function Site() {
                   <span className="desk-card-n">{String(i + 1).padStart(2, "0")} / 05 — {p.kind}</span>
                   <h3>{p.name} <span className="outline">{p.name2}</span></h3>
                   <p className="desk-card-inc">{p.includes}</p>
-                  {/* the pack on the desk shows its outside, then opens to show its inside */}
+                  {/* the pack on the table shows its outside, then opens to show its inside */}
                   {LAYOUT[i].fold && (
                     <p className="desk-card-view" aria-hidden="true">
                       <span data-v="out">Outside</span>
@@ -506,7 +506,7 @@ export default function Site() {
                 </article>
               ))}
 
-              <nav className="desk-rail" aria-label="Products on the desk">
+              <nav className="desk-rail" aria-label="Products on the table">
                 {products.map((p, i) => (
                   <button key={p.slug} className={active === i ? "on" : ""} onClick={() => focusProduct(i)} data-cursor>
                     <i>{String(i + 1).padStart(2, "0")}</i>
@@ -519,7 +519,7 @@ export default function Site() {
 
             <div className="desk-finale">
               <p className="eyebrow">That&apos;s the setup</p>
-              <h2>Your desk is<br /><span className="outline">missing something.</span></h2>
+              <h2>Your sesh is<br /><span className="outline">missing something.</span></h2>
               <a className="btn btn-hot" href="#drop" onClick={jump("#drop")} data-cursor>See the drop</a>
             </div>
           </div>

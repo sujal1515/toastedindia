@@ -1,23 +1,29 @@
 "use client";
 
-// Puff N Tough and Bombay Blaze on the desk, each built from its print files as the one printed
-// sheet it really is, folded the way it really folds (textures by scripts/box-assets.py; the
-// outside of the sheet on one face of every panel, the inside on the other).
+// Herbal Communication, Puff N Tough and Bombay Blaze on the lounge table, each built from its
+// print files as the one printed sheet it really is, folded the way it really folds (textures by
+// scripts/booklet-assets.py and scripts/box-assets.py; the outside of the sheet on one face of
+// every panel, the inside on the other).
 //
 // When the camera parks on one, it stands up to face you and shows itself off:
 //   1. the outside: the front, a turn to show the back, and round to the front again
 //   2. the first flap opens
+//        Herbal Communication: the tab comes out of the slot on the back, the flap unwraps, and
+//        the cover swings open on the bottom spine: the bust, "It's okay! If all you did was
+//        exist today.", and the pocket over the leaves
 //        Puff N Tough: the front flap (the skeleton hands) lifts off over the top, onto the inside
 //        of the rolling tray ("Did you actually...") and the inner front ("Did you get toasted
 //        today?")
 //        Bombay Blaze: the cover (Bombay Blaze) swings open on the top spine: its inner flap
 //        ("What do you do in this city?") and, inside, "Did you get toasted today?"
 //   3. all the way open
+//        Herbal Communication: it lies out flat, "You will get to where you need to be" across
+//        the middle, and a leaf slides up out of the slot in the pocket
 //        Puff N Tough: the inner front swings away under it, and it lies open as the rolling tray:
 //        "Did you actually / roll here / let it go....?"
 //        Bombay Blaze: the pocket unfolds, its round side gussets opening out: the city skyline,
 //        the card grinder, and "Mumbai din me bhaagti hai, aur raat me jaagti hai"
-// A click folds it shut again (and opens it back up). Away from the camera it lies on the desk.
+// A click folds it shut again (and opens it back up). Away from the camera it lies on the table.
 //
 // The sheet is a chain of panels hinged edge to edge, in the order they run down the print file.
 // Everything is built in millimetres in the sheet's own frame: laid flat, the outside facing +z,
@@ -43,6 +49,51 @@ const INK = new THREE.Color(0.6, 0.6, 0.6);
 // Side flaps ("ears") are printed flat, so they are painted: `wall` hinges off the panel's side
 // edge, `tuck` (optional) off the wall's far edge.
 const BOXES = {
+  // The Richer Paper "king slim with filter tips" booklet, 112 mm wide (HC_Final.pdf). Down the
+  // file: the tab, the flap ("ToastedIndia"), the top spine ("Taking care of yourself is
+  // productive!"), the front (the statues and the logo), the bottom spine, the back (the slot,
+  // the QR, the small print), a wall, the pocket ("excited about where I am going", "grateful
+  // for where I am at"), a wall, and the base under the leaves. Inside: "Get toasted!" under the
+  // tab, the bust ("It's okay!") on the flap and top spine, and "You will get to where you need
+  // to be" on the bottom spine.
+  "herbal-communication": {
+    files: ["/pack/outside.webp", "/pack/inside.webp", "/pack/outside-emboss.webp", "/pack/inside-emboss.webp"],
+    px: 11.84,
+    r0: 0,
+    r1: 1791,
+    w: 1326,
+    // shut: the cover comes over the leaves from the bottom spine, the top spine round the far
+    // end, the flap back along the outside of the back, and the tab into the slot. Turned over
+    // (about x) so the front faces you; it turns about y to show the back (printed that way up),
+    // and rolls round as it opens, so the open sheet reads top to bottom the way it's printed.
+    turn: "x",
+    spin: "y",
+    roll: true,
+    anchor: { row: [786, 1092] },
+    up: [
+      // the bottom spine stands while the cover swings, then lies down flat
+      { row: [686, 786], fold: [90, 90, 0], at: [[0, 1], [0, 1]] },
+      { row: [366, 686], fold: [90, -90, 0], at: [[0.4, 1], [0, 1]] },
+      { row: [260, 366], fold: [90, 0, 0], at: [[0.22, 0.62], [0, 1]] },
+      { row: [90, 260], fold: [90, 0, 0], at: [[0.1, 0.5], [0, 1]] },
+      { row: [0, 90], fold: [90, 0, 0], at: [[0, 0.3], [0, 1]], shape: "tab", x: [425, 901] },
+    ],
+    down: [
+      // the pocket folds in over the leaves on its two walls; the base tucks in under them
+      { row: [1092, 1157], fold: [90, 90, 90] },
+      { row: [1157, 1452], fold: [90, 90, 90] },
+      // (the second wall is a hair longer than the first: it leans in, so the base tucks in
+      // under the leaves rather than out over the back)
+      { row: [1452, 1519], fold: [72, 72, 72] },
+      { row: [1519, 1791], fold: [112, 112, 112] },
+    ],
+    center: [[0, 0, -4.25], [0, 29, -4.5], [0, 33, -2.8]],
+    size: [1, 0.74, 0.7],
+    leaves: { pos: [0, 0, 2.8], size: [108, 24, 4.8], keep: true },
+    // a leaf, pulled up out of the slot in the pocket when it lies open
+    leaf: { row: 1303, pocket: 1157, depth: 5.5, size: [94, 6.5] },
+    thick: 8.7,
+  },
   // The "Elastic Tray Roach & Paper" die line, 111 mm wide. Down the file: the tuck tab and its
   // strip, the inner flap ("or do you keep looking back?") with its side flaps, a strip, the inner
   // front ("did you get toasted today?") with its side flaps, the bottom spine, the back (the QR,
@@ -189,6 +240,22 @@ function outline(box, p, h) {
   const L = -W / 2;
   const R = W / 2;
   if (p.shape === "trapezoid") return [[L, 0], [R, 0], [R - p.inset, h], [L + p.inset, h]];
+  if (p.shape === "tab") {
+    // the rounded tab that tucks into the slot
+    const a = L + p.x[0] / box.px;
+    const b = L + p.x[1] / box.px;
+    const r = Math.min(h * 0.9, (b - a) * 0.2);
+    const pts = [[a, 0], [b, 0]];
+    for (let k = 0; k <= 8; k++) {
+      const t = (k / 8) * (Math.PI / 2);
+      pts.push([b - r + Math.cos(t) * r, h - r + Math.sin(t) * r]);
+    }
+    for (let k = 0; k <= 8; k++) {
+      const t = Math.PI / 2 + (k / 8) * (Math.PI / 2);
+      pts.push([a + r + Math.cos(t) * r, h - r + Math.sin(t) * r]);
+    }
+    return pts;
+  }
   if (p.shape === "tuck") {
     // the round tuck tab: straight sides, then a shallow arc
     const a = p.width / 2;
@@ -269,12 +336,9 @@ function grinderTexture() {
 /* ------------------------------------------------------------------ */
 export function FoldPack({ slug, i }) {
   const box = BOXES[slug];
-  const [out, inn, outB, innB] = useTexture([
-    `/pack/${box.tex}-out.webp`,
-    `/pack/${box.tex}-in.webp`,
-    `/pack/${box.tex}-out-emboss.webp`,
-    `/pack/${box.tex}-in-emboss.webp`,
-  ]);
+  const [out, inn, outB, innB] = useTexture(
+    box.files ?? [`/pack/${box.tex}-out.webp`, `/pack/${box.tex}-in.webp`, `/pack/${box.tex}-out-emboss.webp`, `/pack/${box.tex}-in-emboss.webp`]
+  );
   [out, inn].forEach((t) => {
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = LOW ? 4 : 8;
@@ -286,7 +350,8 @@ export function FoldPack({ slug, i }) {
       // should keep its colours rather than wash out)
       out: new THREE.MeshStandardMaterial({ map: out, bumpMap: outB, bumpScale: 2.2, color: INK, roughness: 0.55, metalness: 0, envMapIntensity: 0.45 }),
       in: new THREE.MeshStandardMaterial({ map: inn, bumpMap: innB, bumpScale: 2.2, color: INK, roughness: 0.65, metalness: 0, envMapIntensity: 0.45 }),
-      ear: new THREE.MeshStandardMaterial({ color: new THREE.Color(box.ears).multiply(INK), roughness: 0.6, side: THREE.DoubleSide, envMapIntensity: 0.45 }),
+      ear: new THREE.MeshStandardMaterial({ color: new THREE.Color(box.ears ?? "#4b3f85").multiply(INK), roughness: 0.6, side: THREE.DoubleSide, envMapIntensity: 0.45 }),
+      leaf: new THREE.MeshStandardMaterial({ color: "#eadbb8", roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
       leaves: new THREE.MeshStandardMaterial({ color: "#d8c29a", roughness: 0.95 }),
       grinder: new THREE.MeshStandardMaterial({ map: grinderTexture(), metalness: 0.85, roughness: 0.32 }),
     }),
@@ -334,6 +399,7 @@ export function FoldPack({ slug, i }) {
   const spin = useRef();
   const center = useRef();
   const leaves = useRef();
+  const leaf = useRef();
   const st = useRef({ t: 0, rush: false, open: true });
 
   useFrame((state, dt) => {
@@ -390,9 +456,10 @@ export function FoldPack({ slug, i }) {
     const sc = SCALE * lerp(0.86, 1, fe) * lerp(lerp(box.size[0], box.size[1], e1), box.size[2], e2);
     stand.current.rotation.x = (-Math.PI / 2) * (1 - fe);
     stand.current.position.y = (1 - fe) * (box.thick / 2) * SCALE * 0.86;
-    // the turn to show the back
+    // the turn to show the back (and, for the booklet, the roll round as it opens)
     const back = Math.PI * (ease(seg(t, T.spin[0], T.spin[1])) + ease(seg(t, T.spin[2], T.spin[3])));
-    spin.current.rotation.set(box.turn === "x" ? back : 0, box.turn === "y" ? back : 0, 0);
+    const axis = box.spin ?? box.turn;
+    spin.current.rotation.set(axis === "x" ? back : 0, axis === "y" ? back : 0, box.roll ? Math.PI * e1 : 0);
     spin.current.scale.setScalar(sc);
     const c = box.center;
     center.current.position.set(
@@ -400,10 +467,16 @@ export function FoldPack({ slug, i }) {
       lerp(lerp(c[0][1], c[1][1], e1), c[2][1], e2),
       lerp(lerp(c[0][2], c[1][2], e1), c[2][2], e2)
     );
-    // the leaves slip away as it opens all the way
-    const lv = 1 - ease(seg(two, 0, 0.3));
+    // the leaves slip away as it opens all the way (the booklet keeps its leaves, and pulls one
+    // up out of the slot instead)
+    const lv = box.leaves.keep ? 1 : 1 - ease(seg(two, 0, 0.3));
     leaves.current.visible = lv > 0.01;
     leaves.current.scale.set(lv, lv, lv);
+    if (leaf.current) {
+      const up = ease(seg(two, 0.35, 1));
+      leaf.current.visible = up > 0.01;
+      leaf.current.scale.set(1, Math.max(up, 0.01), 1);
+    }
 
     // tell the page which side it's showing (the card marks Outside / Inside)
     if (deskState.focus === i) {
@@ -488,6 +561,16 @@ export function FoldPack({ slug, i }) {
                 </mesh>
               )}
               {chain(parts.up, -1, A.h)}
+              {box.leaf && (
+                // slides up out of the slot, over the pocket (the pocket folds back over the back)
+                <group position={[0, (box.leaf.row - box.leaf.pocket) / box.px, -box.leaf.depth - E - 0.25]}>
+                  <group ref={leaf} visible={false}>
+                    <mesh position={[0, box.leaf.size[1] / 2, 0]} material={mats.leaf}>
+                      <planeGeometry args={[box.leaf.size[0], box.leaf.size[1]]} />
+                    </mesh>
+                  </group>
+                </group>
+              )}
             </group>
             <group position={[0, -A.h / 2, 0]}>{chain(parts.down, 1, 0)}</group>
           </group>

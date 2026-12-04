@@ -9,7 +9,7 @@ import { scroll, seg, ease, lerp } from "@/lib/store";
 import { CALLOUTS } from "@/lib/callouts";
 import { DESK } from "@/lib/desk";
 import { LOW } from "@/lib/device";
-import { DeskRoom, roomCamera } from "./Desk";
+import { Lounge, roomCamera } from "./Lounge";
 import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
 import { HeroDavid } from "./HeroDavid";
@@ -500,7 +500,7 @@ function Director() {
       cam.look.set(...a.look).multiplyScalar(fit).lerp(cam.tmp2.copy(tip).add(DIVE_LOOK), k);
       fov = lerp(50, 72, k);
     } else {
-      // the room: tour the desk
+      // the lounge: round the table
       fov = roomCamera(d, viewport.aspect, cam);
     }
     camera.position.copy(cam.pos);
@@ -552,7 +552,7 @@ function Director() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Smoke veil: the screen fills with smoke, then clears onto the desk   */
+/* Smoke veil: the screen fills with smoke, then clears onto the lounge */
 /* ------------------------------------------------------------------ */
 function SmokeVeil() {
   const { size } = useThree();
@@ -661,7 +661,7 @@ export default function Scene() {
       <Suspense fallback={null}>
         <HeroDavid />
       </Suspense>
-      <DeskRoom />
+      <Lounge />
       <SmokeVeil />
       <ReadySignal />
       <RoomFX />

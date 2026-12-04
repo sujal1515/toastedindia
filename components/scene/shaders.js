@@ -1,4 +1,4 @@
-const noise = /* glsl */ `
+export const noise = /* glsl */ `
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
   float vnoise(vec2 p){
     vec2 i = floor(p), f = fract(p);
@@ -408,5 +408,24 @@ export const steamFrag = /* glsl */ `
     float wisp = smoothstep(0.42, 0.78, n);
     float mask = smoothstep(0.0, 0.18, uv.y) * smoothstep(1.0, 0.35, uv.y) * smoothstep(0.42, 0.06, abs(x));
     gl_FragColor = vec4(vec3(0.97, 0.95, 0.92), wisp * mask * 0.55);
+  }
+`;
+
+/* ---------- Haze: the smoke the lounge comes out of, and the haze that hangs in it ---------- */
+export const hazeFrag = /* glsl */ `
+  precision highp float;
+  uniform float uTime;
+  uniform float uAmount;
+  uniform float uSeed;
+  varying vec2 vUv;
+  ${noise}
+  void main(){
+    vec2 p = vUv * vec2(2.4, 1.8) + uSeed;
+    vec2 q = vec2(fbm(p + vec2(uTime * 0.035, -uTime * 0.02)), fbm(p * 1.3 + vec2(3.1, uTime * 0.03)));
+    float n = fbm(p * 1.6 + q * 1.8 - vec2(uTime * 0.025, 0.0));
+    float wisp = smoothstep(0.28, 0.85, n);
+    vec2 c = vUv - 0.5;
+    float edge = smoothstep(0.5, 0.12, length(c * vec2(1.0, 1.25)));
+    gl_FragColor = vec4(vec3(0.8, 0.78, 0.86), wisp * edge * uAmount);
   }
 `;
