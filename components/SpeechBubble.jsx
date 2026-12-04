@@ -36,8 +36,8 @@ export default function SpeechBubble() {
         bw = 0.36 * L.bw;
         x = L.left + 0.95 * L.bw;
         y = L.top - (compact ? 0.1 : 0.05) * L.bh;
-        // keep it clear of the sheet of paper on the right
-        const copy = document.querySelector(".hp");
+        // keep it clear of the ticket on the right
+        const copy = document.querySelector(".tc-zone");
         if (copy) x = Math.min(x, copy.getBoundingClientRect().left - bw - 14);
         // keep it on screen and clear of the header
         x = Math.min(x, w - bw - 16);

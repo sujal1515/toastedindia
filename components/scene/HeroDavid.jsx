@@ -271,7 +271,7 @@ export function HeroDavid() {
     b.visible = m.visible;
     backUniforms.uShow.value = Math.min(1, intro * 1.3) * (1 - leave);
 
-    updateThermal(th.current, uniforms, { left: L.left, top: L.top - leave * H, width: L.bw, height: L.bh }, L.bh * 0.24, H, state.gl.getPixelRatio(), dt, t, leave < 0.6 && intro > 0.5);
+    updateThermal(th.current, uniforms, { left: L.left, top: L.top - leave * H, width: L.bw, height: L.bh }, L.bh * 0.3, H, state.gl.getPixelRatio(), dt, t, leave < 0.6 && intro > 0.5);
     uniforms.uTime.value = t;
     backUniforms.uTime.value = t;
     uniforms.uIntro.value = intro;

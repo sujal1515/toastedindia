@@ -271,7 +271,7 @@ export function ThinkerBust() {
     think.ember.y = cyp - tmp.y;
     think.ember.w = bw;
 
-    updateThermal(th.current, uniforms, { left: cxp - bw / 2, top: cyp - bh / 2, width: bw, height: bh }, bh * 0.24, H, state.gl.getPixelRatio(), dt, t, show > 0.6);
+    updateThermal(th.current, uniforms, { left: cxp - bw / 2, top: cyp - bh / 2, width: bw, height: bh }, bh * 0.3, H, state.gl.getPixelRatio(), dt, t, show > 0.6);
     uniforms.uTime.value = t;
     uniforms.uShow.value = show;
     uniforms.uHeat.value = think.heat;

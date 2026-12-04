@@ -16,7 +16,7 @@ import Footer from "./Footer";
 import Thinker from "./Thinker";
 import HeroSmoke from "./HeroSmoke";
 import BurnSmoke from "./BurnSmoke";
-import HeroPanel from "./HeroPanel";
+import HeroTicket from "./HeroTicket";
 import SpeechBubble from "./SpeechBubble";
 import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
@@ -318,16 +318,13 @@ export default function Site() {
     const tl = gsap.timeline({ onComplete: () => lenisRef.current?.start() });
     tl.to(scroll, { intro: 1, duration: 1.8, ease: "power3.out" }, 0);
     tl.fromTo(".hb-bubble", { scale: 0, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.9, ease: "back.out(2.2)" }, 1.1);
-    // the sheet of paper wipes up into its frame (the tiles pop in on their own, HeroPanel.jsx)
-    tl.fromTo(
-      ".hp",
-      { clipPath: "inset(100% 0% 0% 0%)" },
-      { clipPath: "inset(0% 0% 0% 0%)", duration: 1.1, ease: "power4.inOut", clearProps: "clipPath" },
-      0.3
-    );
-    tl.fromTo(".hp-badge", { scale: 0, rotate: -130 }, { scale: 1, rotate: -12, duration: 0.9, ease: "back.out(2)" }, 1.4);
-    tl.fromTo(".hp-tab", { xPercent: 120, opacity: 0 }, { xPercent: 0, opacity: 1, duration: 0.7, ease: "back.out(1.6)" }, 1.5);
-    tl.fromTo(".hp-scribble path", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.8, ease: "power2.inOut" }, 1.7);
+    // the ticket is dealt in, the label slapped on, the days ringed and the ticket signed, and
+    // the stamp pressed into the corner
+    tl.fromTo(".tc", { y: 140, rotate: 9, opacity: 0 }, { y: 0, rotate: 0, opacity: 1, duration: 1.2, ease: "power4.out" }, 0.45);
+    tl.fromTo(".tc-label", { scale: 1.8, opacity: 0, rotate: -12 }, { scale: 1, opacity: 1, rotate: 0, duration: 0.5, ease: "back.out(2.4)" }, 1.25);
+    tl.fromTo(".tc-ring path", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.45, stagger: 0.22, ease: "power2.inOut" }, 1.45);
+    tl.fromTo(".tc-sign path", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.3, ease: "power1.inOut" }, 1.7);
+    tl.fromTo(".tc-stamp", { scale: 1.9, opacity: 0, rotate: 30 }, { scale: 1, opacity: 1, rotate: 0, duration: 0.6, ease: "back.out(1.8)" }, 1.55);
     tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.03, ease: "power4.out" }, 0.55)
       .fromTo(".hero .fade", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, stagger: 0.08, ease: "power3.out" }, "-=0.6")
       .fromTo(".nav", { y: 0, yPercent: -120 }, { y: 0, yPercent: 0, duration: 0.8, ease: "power3.out" }, "-=0.9");
@@ -424,15 +421,15 @@ export default function Site() {
       <main>
         {/* ---------- Hero ---------- */}
         {/* Hero: the 3D heat-map David on the left with his speech bubble, the violet smoke
-            behind, and on the right a sheet of rolling paper with the line on it. */}
+            behind, and on the right a ticket for the drop. */}
         <section className="hero" id="top">
           <h1 className="sr-only">Toasted: rolling papers with a whole personality</h1>
           {/* David is drawn by the scene (components/scene/HeroDavid.jsx). His bubble lives here. */}
           <SpeechBubble />
           <div className="hero-inner">
-            {/* right of David: a sheet of rolling paper in a frame of pixel tiles, with the
-                line on it (components/HeroPanel.jsx) */}
-            <HeroPanel onShop={() => lenisRef.current?.scrollTo("#drop", { duration: 2.2 })} />
+            {/* right of David: a ticket for the drop, on cotton paper, with a round postage
+                stamp in the corner (components/HeroTicket.jsx) */}
+            <HeroTicket onShop={() => lenisRef.current?.scrollTo("#drop", { duration: 2.2 })} />
             <a className="hero-scroll fade" href="#thinker" onClick={jump("#thinker")} aria-label="Scroll down">
               <span>Scroll</span>
               <i aria-hidden="true" />
