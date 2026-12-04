@@ -8,7 +8,8 @@
 // turns. His colour is a gradient map (night, violet, magenta, coral, gold, cream) laid over the
 // poster's own light and shade, relit by the model, so the colours roll over his form as he moves:
 //   - a key light up left drifts with the pointer, and he turns to look at it
-//   - a soft cream sheen and a tight highlight where the light glances off, a hot pink rim
+//   - a soft cream sheen and a tight highlight where the light glances off, a hot pink rim, and a
+//     cool back light on his far side; he casts a soft shadow on the smoke behind him
 //   - the carving shadows itself as the light and his head move (soft shadows over the volume),
 //     and its hollows and crevices take less light (./relief.js)
 //   - every few seconds a warm glint sweeps across him
@@ -28,7 +29,7 @@ import { THERMAL_GLSL, thermalUniforms, updateThermal } from "./thermal";
 
 const DZ = 9; // distance in front of the camera: behind the logo
 const DEPTH = 0.2323; // the volume map's full depth, as a fraction of the bust's height
-const RELIEF = 0.55; // how much of it to use
+const RELIEF = 0.8; // how much of it to use
 
 const NOISE = /* glsl */ `
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -110,7 +111,7 @@ const frag = /* glsl */ `
     vec2 e2 = uTexel * 6.0;
     vec2 g2 = vec2(lumAt(vUv + vec2(e2.x, 0.0), 2.0) - lumAt(vUv - vec2(e2.x, 0.0), 2.0),
                    lumAt(vUv + vec2(0.0, e2.y), 2.0) - lumAt(vUv - vec2(0.0, e2.y), 2.0));
-    vec2 slope = base - g1 * 0.45 - g2 * 0.5;
+    vec2 slope = base - g1 * 0.62 - g2 * 0.55;
     // molten ripples while he pours in
     slope += (hot + burn) * vec2(sin(vUv.y * 90.0 + uTime * 9.0), cos(vUv.x * 80.0 - uTime * 7.0)) * 0.35;
     vec3 nl = normalize(vec3(slope, max(0.25, sqrt(max(0.0, 1.0 - dot(nb.xy, nb.xy))))));
@@ -122,15 +123,15 @@ const frag = /* glsl */ `
     // the key light sits up left and drifts with the pointer
     vec3 Lk = normalize(vec3(-0.55 + uPtr.x * 0.5, 0.55 + uPtr.y * 0.35, 0.75));
     float ndl = dot(nv, Lk);
-    float shade = lum * (0.79 + 0.32 * ndl);
+    float shade = lum * (0.66 + 0.52 * ndl);
     // a touch of extra crispness in the carving
-    shade += (lum - lumAt(vUv, 2.5)) * 0.3;
+    shade += (lum - lumAt(vUv, 2.5)) * 0.42;
     // the carving shadows itself (curls over the brow, the nose over the lip), hollows take less
     // light, crevices are darker: in the heat map these cool to violet
     float shd = reliefShadow(uNrm, vUv, toLocal(uRot, Lk), uDepth, uAspect);
     float ao = reliefAO(uNrm, vUv, uDepth);
     float cav = clamp((lumAt(vUv, 3.0) - lum) * 2.0, 0.0, 0.35);
-    shade *= mix(0.62, 1.0, shd) * mix(1.0, ao, 0.8) * (1.0 - cav);
+    shade *= mix(0.5, 1.0, shd) * mix(1.0, ao, 0.9) * (1.0 - cav);
     // heat flowing slowly up through him
     float flow = noise(vUv * vec2(5.0, 7.0) - vec2(uTime * 0.05, uTime * 0.32)) * 0.65
                + noise(vUv * vec2(13.0, 17.0) - vec2(0.0, uTime * 0.5)) * 0.35;
@@ -143,6 +144,11 @@ const frag = /* glsl */ `
     // a hot pink rim at his edges
     float fres = pow(1.0 - max(dot(nv, V), 0.0), 2.5);
     col = mix(col, vec3(1.0, 0.3, 0.56), fres * 0.4);
+    // a cool violet-blue back light on the side away from the key: it rounds him off and lifts
+    // him out of the smoke
+    vec3 Lb = normalize(vec3(-Lk.x * 1.2, -0.15, -0.35));
+    float back = pow(max(dot(nv, Lb), 0.0), 1.6) * (0.4 + 0.6 * fres);
+    col += vec3(0.35, 0.42, 1.0) * back * 0.55;
     // a warm glint sweeping across him every few seconds
     float ph = fract(uTime / 5.5);
     float pos = mix(-0.4, 1.6, smoothstep(0.0, 0.4, ph));
@@ -170,13 +176,21 @@ const frag = /* glsl */ `
 const backFrag = /* glsl */ `
   uniform float uShow;
   uniform float uTime;
+  uniform sampler2D uMap;
+  uniform vec2 uShadow;
   varying vec2 vUv;
   void main(){
     vec2 d = (vUv - vec2(0.5, 0.56)) * vec2(1.0, 1.15);
     float r = length(d) / 0.46;
     float glow = pow(max(0.0, 1.0 - r * r), 2.2) * (0.85 + 0.15 * sin(uTime * 1.3));
     vec3 col = mix(vec3(0.76, 0.13, 0.48), vec3(1.0, 0.45, 0.35), glow);
-    gl_FragColor = vec4(col, glow * 0.3 * uShow);
+    float ga = glow * 0.3;
+    // his shadow, cast onto the smoke behind him, away from the light (soft: a blurred mip)
+    vec2 su = (vUv - 0.5) * 1.14 + 0.5 - uShadow;
+    float inside = step(0.0, su.x) * step(su.x, 1.0) * step(0.0, su.y) * step(su.y, 1.0);
+    float sh = texture2D(uMap, su, 4.0).a * inside * smoothstep(0.02, 0.2, su.y) * 0.55;
+    col = mix(col, vec3(0.03, 0.02, 0.07), sh / max(ga + sh, 0.001));
+    gl_FragColor = vec4(col, max(ga, sh) * uShow);
   }
 `;
 const backVert = /* glsl */ `
@@ -224,7 +238,7 @@ export function HeroDavid() {
     () => new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms, transparent: true }),
     [uniforms]
   );
-  const backUniforms = useMemo(() => ({ uShow: { value: 0 }, uTime: { value: 0 } }), []);
+  const backUniforms = useMemo(() => ({ uShow: { value: 0 }, uTime: { value: 0 }, uMap: { value: map }, uShadow: { value: new THREE.Vector2(0.05, -0.02) } }), [map]);
   const backMaterial = useMemo(
     () => new THREE.ShaderMaterial({ vertexShader: backVert, fragmentShader: backFrag, uniforms: backUniforms, transparent: true, depthWrite: false }),
     [backUniforms]
@@ -246,8 +260,8 @@ export function HeroDavid() {
     const f = 1 - Math.exp(-dt * 3);
     lk.x += (scroll.mouse.x - lk.x) * f;
     lk.y += (scroll.mouse.y - lk.y) * f;
-    const yaw = lk.x * 0.3 + Math.sin(t * 0.33) * 0.1 + (1 - intro) * 0.5;
-    const pitch = -lk.y * 0.12 + Math.sin(t * 0.27) * 0.035;
+    const yaw = lk.x * 0.42 + Math.sin(t * 0.33) * 0.13 + (1 - intro) * 0.5;
+    const pitch = -lk.y * 0.17 + Math.sin(t * 0.27) * 0.045;
     euler.set(pitch, yaw, 0, "YXZ");
     q.setFromEuler(euler);
 
@@ -278,6 +292,8 @@ export function HeroDavid() {
     uniforms.uLeave.value = leave;
     uniforms.uRot.value.setFromMatrix4(m4.makeRotationFromQuaternion(q));
     uniforms.uPtr.value.set(lk.x, lk.y);
+    // the shadow falls away from the key light, which drifts with the pointer
+    backUniforms.uShadow.value.set(0.055 - lk.x * 0.035, -0.025 - lk.y * 0.015);
 
   });
 

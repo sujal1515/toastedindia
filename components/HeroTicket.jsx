@@ -1,24 +1,46 @@
 "use client";
 
-// The hero's right side: a ticket for the drop, on thick cotton paper.
+// The hero's right side: a pass for the drop, on thick cotton paper.
 //   - the paper: warm grey, with a pressed cotton grain and a few soft blotches, a perforated
 //     edge along the top and the right like a sheet torn from a book of tickets, and the thin
 //     ruled lines of a printed form
-//   - on it, like a form filled in: the logo, the edition, a strip of dates with the drop's three
-//     days ringed in red by hand, the line (PAPER THIN. VIBES THICK.), a red stamp and a
-//     signature, and the small print: what it costs, where it's from, the site
-//   - a yellow label slapped over the top edge, and a round postage stamp in the corner carrying
-//     one of Toasted's stickers (click it for the next one), with its own label
-//   - alive: the ticket leans after the pointer; the rings and the signature draw themselves in;
-//     the stamp swings a little and lifts when pointed at
-// The ticket is dealt in by the intro timeline in components/Site.jsx (.tc, .tc-label, .tc-stamp,
-// .tc-ring path, .tc-sign path).
+//   - the top is a boarding pass for the sesh: the logo, DROP PASS / admit one, a barcode and the
+//     serial, the route in big letters (BOM, Mumbai, to SESH, wherever you are) with a rolled
+//     paper drifting smoke between them, and a row of fields (date, boarding, gate, seat, class),
+//     the class ringed in red by hand
+//   - below: the line (PAPER THIN. VIBES THICK.), a red seal, (SESH), Toasted signed by hand
+//     across the seal, and the small print: what it costs, where it's from, the site
+//   - a round postage stamp in the corner carrying one of Toasted's stickers (click it for the
+//     next one)
+//   - alive: the ticket leans after the pointer; the ring draws itself, the signature is written
+//     in and underlined; the stamp swings a little and lifts when pointed at
+// The ticket is dealt in by the intro timeline in components/Site.jsx (.tc, .tc-stamp,
+// .tc-ring path, .tc-sign-ink, .tc-sign-line path).
 import { useEffect, useRef, useState } from "react";
 import { products } from "@/lib/products";
+import { SIGN_D } from "@/lib/signature";
 
 const STICKERS = [3, 1, 2, 4].map((n) => `/stickers/sticker-${n}.webp`);
-const DAYS = [1, 2, 3, 4, 5, 6, 7, 8];
-const RINGED = [4, 5, 6];
+const FIELDS = [
+  ["Date", "04—06 Dec"],
+  ["Boarding", "After dark"],
+  ["Gate", "05"],
+  ["Seat", "Any"],
+  ["Class", "Chill"],
+];
+// the barcode: bars of a few widths, fixed
+const BARS = (() => {
+  const out = [];
+  let x = 0;
+  for (let i = 0; x < 118; i++) {
+    const v = Math.sin(i * 12.9898 + 4.1) * 43758.5453;
+    const r = v - Math.floor(v);
+    const w = r < 0.45 ? 1 : r < 0.75 ? 2 : r < 0.92 ? 3 : 4;
+    if (i % 2 === 0) out.push([x, w]);
+    x += w + (r > 0.6 ? 1.5 : 1);
+  }
+  return out;
+})();
 const FROM = Math.min(...products.map((p) => p.price));
 
 // a round postage stamp's perforation: the holes bitten out of the edge of its disc
@@ -69,44 +91,67 @@ export default function HeroTicket({ onShop }) {
         <div className="tc-lean">
           <div className="tc-shadow">
             <div className="tc-paper">
-              {/* top: the logo and the edition, then the ruled space of the form */}
-              <div className="tc-top">
+              {/* top: a boarding pass for the sesh */}
+              <div className="tc-pass">
                 <div className="tc-brand">
                   <i className="tc-logo" aria-hidden="true" />
                   <span>
                     Toasted
                     <br />
-                    Rolling papers
+                    Rolling papers co.
                   </span>
                 </div>
-                <p className="tc-ed">
-                  2026—Dec
-                  <br />
-                  Drop—05
+                <p className="tc-kind">
+                  Drop pass
+                  <span>Admit one · Valid for one sesh</span>
+                </p>
+                <div className="tc-serial" aria-hidden="true">
+                  <svg viewBox="0 0 120 30" preserveAspectRatio="none">
+                    {BARS.map(([x, w]) => (
+                      <rect key={x} x={x} y="0" width={w} height="30" />
+                    ))}
+                  </svg>
+                  <span>N° 0005—26DEC</span>
+                </div>
+              </div>
+              <div className="tc-route">
+                <p className="tc-stop">
+                  <small>From</small>
+                  <b>BOM</b>
+                  <span>Mumbai, IN</span>
+                </p>
+                <div className="tc-way" aria-hidden="true">
+                  <i />
+                  {/* a rolled paper, drifting smoke */}
+                  <span className="tc-way-note">Non-stop · Rolled by hand</span>
+                  <svg viewBox="0 0 90 40">
+                    <path className="tc-way-smoke" d="M80 13 C 85 8, 76 6, 81 0 M 86 15 C 92 9, 84 7, 89 1" />
+                    <path className="tc-way-cone" d="M8 22 L 74 16 L 74 28 L 8 26 Z" />
+                    <path className="tc-way-band" d="M8 22 L 17 21.2 L 17 26.4 L 8 26 Z" />
+                    <path className="tc-way-tip" d="M74 16 L 80 16.8 L 80 27.2 L 74 28 Z" />
+                  </svg>
+                  <i />
+                </div>
+                <p className="tc-stop tc-stop-to">
+                  <small>To</small>
+                  <b>SESH</b>
+                  <span>Wherever you are</span>
                 </p>
               </div>
-
-              {/* the strip of dates, with the drop's three days ringed by hand */}
-              <div className="tc-cal">
-                <div className="tc-cal-k">
-                  <span style={{ gridColumn: "1 / 2" }}>Rolled by:</span>
-                  <span style={{ gridColumn: "2 / 4" }}>Toasted India</span>
-                  <span style={{ gridColumn: "4 / 7", textAlign: "center" }}>December</span>
-                  <span style={{ gridColumn: "7 / 8" }}>Bandra—Mumbai</span>
-                  <span style={{ gridColumn: "8 / 9", textAlign: "right" }}>Goa</span>
-                </div>
-                <div className="tc-cal-d">
-                  {DAYS.map((d) => (
-                    <span key={d}>
-                      {d}
-                      {RINGED.includes(d) && (
-                        <svg className="tc-ring" viewBox="0 0 116 52" aria-hidden="true">
+              <div className="tc-fields">
+                {FIELDS.map(([k, v]) => (
+                  <p key={k}>
+                    <small>{k}</small>
+                    <b>
+                      {v}
+                      {k === "Class" && (
+                        <svg className="tc-ring" viewBox="0 0 116 52" preserveAspectRatio="none" aria-hidden="true">
                           <path pathLength="1" d={RING} />
                         </svg>
                       )}
-                    </span>
-                  ))}
-                </div>
+                    </b>
+                  </p>
+                ))}
               </div>
 
               {/* the line, the red stamp, and the signature */}
@@ -133,12 +178,15 @@ export default function HeroTicket({ onShop }) {
                 <p className="tc-nick" aria-hidden="true">
                   <span>(</span>Sesh<span>)</span>
                 </p>
-                <svg className="tc-sign" viewBox="0 0 260 120" aria-hidden="true">
-                  <path
-                    pathLength="1"
-                    d="M14 88 C 22 52, 40 22, 52 26 C 62 30, 40 84, 34 100 C 50 70, 66 52, 76 58 C 84 64, 70 84, 80 84 C 92 84, 98 60, 108 62 C 118 64, 104 86, 116 86 C 128 86, 136 54, 146 58 C 154 62, 142 84, 154 84 C 170 84, 176 40, 190 30 C 198 24, 200 40, 188 56 C 178 70, 182 86, 196 82 C 214 76, 226 62, 246 60 M 40 104 C 90 92, 170 90, 238 76"
-                  />
-                </svg>
+                {/* Toasted, signed across the seal, and underlined */}
+                <div className="tc-sign" aria-hidden="true">
+                  <svg className="tc-sign-ink" viewBox="-80 -800 2300 1000">
+                    <path d={SIGN_D} />
+                  </svg>
+                  <svg className="tc-sign-line" viewBox="-80 -800 2300 1000">
+                    <path pathLength="1" d="M 120 120 C 600 40, 1300 10, 2160 -150 C 2210 -160, 2200 -120, 2140 -110" />
+                  </svg>
+                </div>
               </div>
 
               {/* the small print */}
@@ -177,9 +225,6 @@ export default function HeroTicket({ onShop }) {
             </div>
           </div>
 
-          {/* the label slapped over the top edge */}
-          <p className="tc-label">03 Days</p>
-
           {/* the round postage stamp in the corner */}
           <button
             type="button"
@@ -204,11 +249,6 @@ export default function HeroTicket({ onShop }) {
                 {STICKERS.map((src, i) => (
                   <img key={src} src={src} alt="" draggable="false" className={i === sticker ? "on" : ""} />
                 ))}
-              </span>
-              <span className="tc-stamp-label">
-                5 moods
-                <br />
-                in the drop (sesh)
               </span>
             </span>
           </button>
