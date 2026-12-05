@@ -224,7 +224,7 @@ h1, h2, h3, .display {
 
 .gate-load { display: flex; align-items: center; gap: 10px; }
 .gate-load-bar { flex: 1; display: block; height: 3px; background: rgba(246, 240, 220, 0.25); overflow: hidden; }
-.gate-load-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cream), var(--sun)); transform-origin: 0 50%; transition: transform 0.2s linear; }
+.gate-load-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cream), var(--sun)); transform-origin: 0 50%; will-change: transform; }
 .gate-load-text { font-family: var(--font-display); font-size: 12px; color: var(--cream); min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
 .gate-load.done .gate-load-text { color: var(--sun); }
 
@@ -436,12 +436,24 @@ main { position: relative; z-index: 1; }
   position: absolute; z-index: 1; left: 49%; right: max(4.6vw, 36px);
   top: clamp(116px, 16vh, 150px); bottom: clamp(70px, 11vh, 110px);
   container-type: size; display: grid; place-items: center; pointer-events: none;
+  perspective: 1600px;
 }
 .tc {
   --ink: #2a2620; --line: rgba(42, 38, 32, 0.42); --print: #3b2f86; --red: #d62a26;
   position: relative; width: min(100cqw, 100cqh * 1.4); aspect-ratio: 1.4;
   container-type: inline-size; pointer-events: auto;
+  opacity: 0; /* shown by components/HeroTicket.jsx once it has flown in and lies in its place */
+  user-select: none; -webkit-user-select: none;
 }
+@media (hover: hover) { .tc-paper { cursor: grab; } }
+html.tc-holding, html.tc-holding * { cursor: grabbing !important; }
+/* its shadow on the page: a soft dark card under it that drops away as it lifts (HeroTicket.jsx) */
+.tc-cast {
+  width: min(100cqw, 100cqh * 1.4); aspect-ratio: 1.4; border-radius: 1.5cqmin;
+  background: rgba(6, 3, 18, 0.6); filter: blur(22px);
+  opacity: 0; pointer-events: none; will-change: transform, opacity;
+}
+.tc, .tc-cast { grid-area: 1 / 1; }
 .tc-lean {
   position: absolute; inset: 0; transform-style: preserve-3d;
   transform: perspective(1500px) rotateY(calc(var(--lx, 0) * 7deg)) rotateX(calc(var(--ly, 0) * -6deg)) rotate(-2.4deg);
@@ -549,15 +561,24 @@ a.tc-url:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 /* the round postage stamp, pressed into the bottom-right corner */
 .tc-stamp {
   position: absolute; z-index: 3; right: -3.5cqi; bottom: -16cqi; width: 29cqi; aspect-ratio: 1;
-  padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  padding: 0; border: 0; background: none; cursor: grab; -webkit-tap-highlight-color: transparent;
+  touch-action: none; user-select: none; -webkit-user-select: none;
 }
+.tc-stamp:active { cursor: grabbing; }
+/* where the stamp is: moved, turned and lifted by components/HeroTicket.jsx (useStamp) */
+.tc-stamp-fly {
+  position: absolute; inset: 0; display: block; opacity: 0; will-change: transform;
+  transform-style: preserve-3d; --lift: 0;
+}
+/* its shadow: tight while it's stuck down, wide and soft while it's held up off the paper */
 .tc-stamp-swing {
-  position: absolute; inset: 0; display: block; translate: 0 0 60px;
-  filter: drop-shadow(0 1cqi 1.6cqi rgba(6, 3, 18, 0.5));
-  animation: tcSwing 5.5s ease-in-out infinite; transition: scale 0.35s cubic-bezier(.2, .9, .3, 1.5);
+  position: absolute; inset: 0; display: block; translate: 0 0 60px; rotate: 5deg;
+  filter:
+    drop-shadow(calc(0.3cqi + var(--lift) * 2.4cqi) calc(0.8cqi + var(--lift) * 5cqi) calc(1.2cqi + var(--lift) * 4cqi) rgba(6, 3, 18, calc(0.5 - var(--lift) * 0.18)))
+    drop-shadow(0 0.15cqi 0.2cqi rgba(6, 3, 18, calc(0.35 - var(--lift) * 0.35)));
+  transition: scale 0.35s cubic-bezier(.2, .9, .3, 1.5);
 }
-@keyframes tcSwing { 0%, 100% { rotate: 3deg; } 50% { rotate: 8deg; } }
-.tc-stamp:hover .tc-stamp-swing { scale: 1.07; }
+.tc-stamp:hover .tc-stamp-swing { scale: 1.04; }
 .tc-stamp:focus-visible { outline: none; }
 .tc-stamp:focus-visible .tc-stamp-swing { outline: 2px solid var(--sun); outline-offset: 4px; border-radius: 50%; }
 .tc-stamp-edge { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -583,7 +604,7 @@ a.tc-url:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
   .tc-zone { left: calc(var(--pad) + 2px); right: calc(var(--pad) + 6px); top: clamp(104px, 14vh, 150px); bottom: calc(36vh + 40px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tc-stamp-swing, .tc-seal svg, .tc-way-smoke { animation: none; }
+  .tc-seal svg, .tc-way-smoke { animation: none; }
 }
 
 .ch { display: inline-block; overflow: hidden; vertical-align: top; padding: 0.06em 0.12em 0.14em 0; margin-right: -0.12em; }
@@ -649,42 +670,6 @@ a.tc-url:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 /* ---------- dive: through the smoke and onto the desk ---------- */
 .dive { height: 1300vh; }
 .dive .sticky { pointer-events: none; }
-
-/* "Step inside the sesh." — centred over the room, in the logo's lettering */
-.desk-intro {
-  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(calc(-50% - var(--out, 0) * 60px));
-  display: grid; justify-items: center; text-align: center;
-  padding: 0 var(--pad);
-  pointer-events: none; visibility: hidden;
-  opacity: calc(1 - var(--out, 0));
-  filter: blur(calc(var(--out, 0) * 10px));
-  --k: 0; --out: 0;
-}
-.desk-step {
-  display: grid; justify-items: center;
-  font-size: clamp(36px, 7vw, 112px); line-height: 1;
-  transform: skewX(-8deg) rotate(-2deg);
-}
-.desk-step-row { display: block; white-space: nowrap; }
-.desk-step .l {
-  --v: clamp(0, calc(var(--k) * 24 - var(--i) * 1.05), 1);
-  display: inline-block;
-  color: var(--cream);
-  opacity: var(--v);
-  filter: blur(calc((1 - var(--v)) * 14px));
-  transform: translateY(calc((1 - var(--v)) * 0.35em)) scale(calc(0.85 + var(--v) * 0.15));
-  text-shadow:
-    0.015em 0.015em 0 #6a5bb4, 0.03em 0.03em 0 #5a4ca3, 0.045em 0.045em 0 #4b3f85,
-    0.06em 0.06em 0 #3c317a, 0.075em 0.075em 0 #2f2766, 0.1em 0.14em 0.3em rgba(0, 0, 0, 0.55);
-}
-.desk-step .accent .l { color: var(--coral); }
-.desk-step-sub {
-  margin-top: 18px;
-  font-size: 15px; font-weight: 700; letter-spacing: 0.32em; text-transform: uppercase; color: rgba(246, 240, 220, 0.8);
-  opacity: clamp(0, calc(var(--k) * 3 - 2), 1);
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
-}
-@media (max-width: 600px) { .desk-step-sub { font-size: 12px; } }
 
 .desk-ui { position: absolute; inset: 0; opacity: 0; visibility: hidden; }
 /* cinematic vignette over the room */
@@ -778,6 +763,86 @@ html[data-pack-view="in"] .desk-card-view i::after { transform: scaleX(1); }
 .panel-intro { --ink: #fff; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; background: var(--coral); color: #fff; }
 .panel-intro h2 { font-size: clamp(44px, 8.8vw, 150px); transform: skewX(-6deg); margin: 18px 0 26px; }
 .panel-intro-sub { font-size: clamp(15px, 1.4vw, 20px); font-weight: 600; }
+
+/* the story of Toasted: the intro page carries on into it, same coral, before the pieces */
+.panel-story {
+  --ink: #fff; background: var(--coral); color: #fff;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: clamp(24px, 5vw, 90px);
+}
+.story-head { position: relative; z-index: 1; }
+.story-head .eyebrow { color: var(--sun); }
+.panel-story h2 { font-size: clamp(40px, 5.6vw, 104px); transform: skewX(-6deg); margin: 16px 0 28px; display: flex; flex-direction: column; }
+.panel-story h2 .outline { -webkit-text-stroke-width: 2px; }
+.story-quote {
+  max-width: 30ch; padding-left: 18px; border-left: 3px solid var(--sun);
+  font-family: "Archivo", sans-serif; font-style: italic; font-weight: 600; font-size: clamp(15px, 1.3vw, 20px); line-height: 1.4;
+}
+/* the story itself, printed on a card of the same cotton stock as the hero ticket */
+.story-card {
+  position: relative; max-width: 640px; justify-self: center;
+  padding: clamp(26px, 3vw, 44px) clamp(24px, 3vw, 46px) clamp(54px, 5vw, 70px);
+  color: var(--indigo); rotate: -1.6deg;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeDiffuseLighting lighting-color='%23fff' surfaceScale='2.5' diffuseConstant='1.14'%3E%3CfeDistantLight azimuth='225' elevation='55'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='280' height='280' filter='url(%23g)'/%3E%3C/svg%3E") 0 0 / 280px 280px,
+    var(--cream);
+  background-blend-mode: multiply, normal;
+  border-radius: 4px;
+  box-shadow: 0 2px 0 rgba(58, 47, 95, 0.15), 0 34px 70px -26px rgba(40, 8, 12, 0.6);
+}
+/* a strip of tape holding it up */
+.story-card::before {
+  content: ""; position: absolute; left: 50%; top: -14px; width: 120px; height: 30px; translate: -50% 0; rotate: 3deg;
+  background: rgba(255, 210, 63, 0.78); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  -webkit-mask: linear-gradient(90deg, transparent 0 3px, #000 3px calc(100% - 3px), transparent 0);
+  mask: linear-gradient(90deg, transparent 0 3px, #000 3px calc(100% - 3px), transparent 0);
+}
+.story-beats { list-style: none; display: grid; gap: clamp(14px, 1.6vw, 22px); }
+.story-beats li { display: grid; gap: 6px; padding-top: clamp(12px, 1.4vw, 18px); border-top: 1.5px dashed rgba(58, 47, 95, 0.35); }
+.story-beats li:first-child { padding-top: 0; border-top: 0; }
+.story-beats b { font-family: "Archivo Black", sans-serif; font-weight: 400; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--coral); }
+.story-beats p { font-family: "Archivo", sans-serif; font-weight: 400; font-size: clamp(14px, 1.05vw, 16.5px); line-height: 1.6; }
+.story-beats em { font-style: normal; font-weight: 700; color: var(--violet); }
+/* Mumbai's street sign, stuck on the corner */
+.story-sign {
+  position: absolute; right: -22px; top: -30px; rotate: 7deg;
+  display: grid; justify-items: center; padding: 8px 18px 10px;
+  background: #f3c234; color: #241d16; border-radius: 6px;
+  box-shadow: inset 0 0 0 3px #f3c234, inset 0 0 0 5px #241d16, 0 10px 18px -8px rgba(0, 0, 0, 0.45);
+  font-family: "Nirmala UI", "Kohinoor Devanagari", "Noto Sans Devanagari", "Mangal", sans-serif; font-weight: 700;
+  font-size: clamp(24px, 2.3vw, 34px); line-height: 1.05;
+}
+.story-sign small { font-size: 0.34em; font-weight: 600; opacity: 0.85; }
+/* the sign-off, on a sticker peeling off the bottom corner */
+.story-sticker {
+  position: absolute; left: -26px; bottom: -34px; rotate: -9deg;
+  display: grid; place-items: center; width: clamp(118px, 10vw, 150px); aspect-ratio: 1; padding: 14px;
+  border-radius: 50%; background: var(--sun); color: var(--indigo); text-align: center;
+  font-family: "Only Organic", "Archivo", sans-serif; font-size: clamp(16px, 1.35vw, 21px); line-height: 1.02; text-transform: uppercase;
+  box-shadow: 0 6px 0 rgba(58, 47, 95, 0.28), 0 18px 30px -12px rgba(0, 0, 0, 0.4);
+}
+.story-sticker span { display: block; color: var(--coral); font-size: 1.25em; }
+@media (max-width: 820px) {
+  .panel-story { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: start; gap: 22px; }
+  .panel-story h2 { font-size: clamp(28px, 8.6vw, 44px); margin: 8px 0 0; }
+  .story-quote { display: none; }
+  .story-card { padding: 22px 18px 30px; rotate: -1deg; max-width: none; justify-self: stretch; }
+  .story-beats { gap: 10px; }
+  .story-beats li { padding-top: 10px; gap: 4px; }
+  .story-beats b { font-size: 10.5px; }
+  .story-beats p { font-size: 13px; line-height: 1.5; }
+  .story-sign { right: -6px; top: -26px; font-size: 20px; padding: 6px 12px 8px; }
+  .story-sticker { left: auto; right: -6px; bottom: -40px; width: 92px; font-size: 13px; padding: 10px; }
+}
+@media (max-width: 820px) and (max-height: 760px) {
+  .story-beats li:nth-child(2) p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+}
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .panel-story h2 { font-size: clamp(24px, 4vw, 40px); margin: 6px 0 10px; }
+  .story-quote { display: none; }
+  .story-card { padding: 16px 20px 22px; }
+  .story-beats p { font-size: 12px; line-height: 1.4; }
+  .story-sign, .story-sticker { display: none; }
+}
 
 .ghost {
   position: absolute; left: -2vw; top: 50%; translate: 0 -50%;
@@ -1308,7 +1373,7 @@ html[data-pack-view="in"] .desk-card-view i::after { transform: scaleX(1); }
 /* ---------------------------------------------------------------------------------------- */
 /* Type (the age gate keeps its own):                                                        */
 /*  - Only Organic, the logo face: the big headlines, the loud moments                        */
-/*  - Archivo Black: the punch. Labels, buttons, prices, numbers, "Step inside the sesh."     */
+/*  - Archivo Black: the punch. Labels, buttons, prices, numbers.                           */
 /*  - Archivo Regular and Bold: the reading text                                              */
 /*  - Archivo SemiBold Italic: the softer voice. The thinker's story, sublines, emphasis      */
 /*  (Archivo has no rupee sign or the star: those come from the system font)                  */
@@ -1343,17 +1408,12 @@ html[data-pack-view="in"] .desk-card-view i::after { transform: scaleX(1); }
 }
 body { font-synthesis: none; letter-spacing: 0; }
 /* the loud moments */
-.chapter h2, .desk-card h3, .desk-finale h2, .panel-intro h2, .panel-copy h2,
+.chapter h2, .desk-card h3, .desk-finale h2, .panel-intro h2, .panel-copy h2, .panel-story h2,
 .hb-bubble-in span, .sheet-empty-big, .done-big, .pm-body li b {
   font-family: "Only Organic", "Archivo", sans-serif;
   line-height: 1;
   letter-spacing: 0.01em;
 }
-/* "Step inside the sesh.": Archivo Black, tight, with its extrusion */
-.desk-step { font-family: "Archivo Black", sans-serif; font-size: clamp(34px, 7.2vw, 122px); line-height: 0.96; letter-spacing: -0.02em; }
-@media (max-width: 600px) { .desk-step { font-size: clamp(28px, 11vw, 60px); } }
-.desk-step-sub { margin-top: 26px; font-size: 16px; font-style: italic; font-weight: 600; letter-spacing: 0.18em; }
-@media (max-width: 600px) { .desk-step-sub { margin-top: 18px; font-size: 12px; } }
 /* labels */
 .eyebrow, .desk-card-n, .panel-n, .packbuy-label {
   font-family: "Archivo Black", sans-serif;

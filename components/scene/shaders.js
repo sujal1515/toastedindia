@@ -14,6 +14,32 @@ export const noise = /* glsl */ `
   }
 `;
 
+/* ---------- Smoke: smooth gradient noise, so it billows instead of looking blocky ---------- */
+// sfbm(p, octaves) is about -0.5..0.5. Each octave is turned a little so no grid shows through.
+export const smokeLib = /* glsl */ `
+  vec2 sgrad(vec2 p){
+    p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+    return -1.0 + 2.0 * fract(sin(p) * 43758.5453123);
+  }
+  float gnoise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return mix(mix(dot(sgrad(i), f), dot(sgrad(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0)), u.x),
+               mix(dot(sgrad(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0)), dot(sgrad(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0)), u.x), u.y);
+  }
+  float sfbm(vec2 p, int oct){
+    float v = 0.0, a = 0.5;
+    mat2 m = mat2(1.62, 1.18, -1.18, 1.62);
+    for (int i = 0; i < 7; i++){
+      if (i >= oct) break;
+      v += a * gnoise(p);
+      p = m * p + 3.1;
+      a *= 0.5;
+    }
+    return v;
+  }
+`;
+
 /* ---------- Full-screen smoke background ---------- */
 export const bgVert = /* glsl */ `
   varying vec2 vUv;
@@ -281,9 +307,14 @@ export const smokeVert = /* glsl */ `
   uniform float uTime;
   uniform float uPixelRatio;
   varying float vLife;
+  varying vec3 vSeed;
+  varying float vSpin;
   void main(){
     float life = fract(uTime * (0.07 + aSeed.x * 0.06) + aSeed.y);
     vLife = life;
+    vSeed = aSeed;
+    // each puff turns slowly as it rises, some one way, some the other
+    vSpin = aSeed.z * 6.283 + life * (aSeed.x - 0.5) * 3.0;
     vec3 p = position;
     float sway = sin(life * 5.0 + aSeed.z * 6.283 + uTime * 0.4);
     p.x += sway * (0.12 + life * 0.7) + (aSeed.x - 0.5) * life * 1.2;
@@ -299,11 +330,29 @@ export const smokeFrag = /* glsl */ `
   precision highp float;
   uniform float uAlpha;
   varying float vLife;
+  varying vec3 vSeed;
+  varying float vSpin;
+  ${smokeLib}
   void main(){
-    float d = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.5, 0.0, d);
-    a *= a * sin(vLife * 3.14159) * 0.16 * uAlpha;
-    gl_FragColor = vec4(vec3(0.96, 0.93, 0.88), a);
+    // every puff is its own little cloud: a soft ball eaten into wisps by noise, turning,
+    // unfurling as it rises (finer when young, looser as it spreads)
+    vec2 c = gl_PointCoord - 0.5;
+    float cs = cos(vSpin), sn = sin(vSpin);
+    vec2 uv = mat2(cs, -sn, sn, cs) * c;
+    vec2 o = vSeed.xy * 31.0;
+    vec2 w = vec2(sfbm(uv * 2.6 + o, 3), sfbm(uv * 2.6 + o + 7.3, 3));
+    float n = sfbm(uv * (4.2 - vLife * 1.6) + w * 1.6 + o + vec2(0.0, -vLife * 2.0), 5) + 0.5;
+    float r = length(c) + (n - 0.5) * 0.42;
+    float shape = smoothstep(0.5, 0.06, r);
+    float dens = shape * smoothstep(0.32, 0.78, n);
+    // light from above: the tops of the curls catch it, the undersides sit in their own shadow
+    float lit = clamp(0.55 - c.y * 1.3 + (n - 0.5) * 1.2, 0.0, 1.0);
+    vec3 col = mix(vec3(0.46, 0.44, 0.52), vec3(0.99, 0.96, 0.92), lit);
+    // thin edges scatter a touch cooler
+    col = mix(col, vec3(0.78, 0.8, 0.9), (1.0 - dens) * 0.3);
+    float fade = smoothstep(0.0, 0.18, vLife) * (1.0 - smoothstep(0.55, 1.0, vLife));
+    float a = (1.0 - exp(-dens * 2.2)) * fade * 0.3 * uAlpha;
+    gl_FragColor = vec4(col, a);
   }
 `;
 
@@ -368,21 +417,52 @@ export const veilVert = /* glsl */ `
 export const veilFrag = /* glsl */ `
   precision highp float;
   uniform float uAmount;  // 0 clear .. 1 solid smoke
+  uniform float uOut;     // 0 while it thickens (diving in), 1 while it clears (onto the lounge)
   uniform float uTime;
   uniform float uAspect;
+  uniform float uDetail;  // octaves for the fine layer (fewer on phones)
   varying vec2 vUv;
-  ${noise}
+  ${smokeLib}
+  // billowing smoke: noise warped by noise warped by noise, all of it drifting up and curling
+  vec2 warp(vec2 p, float t){
+    vec2 q = vec2(sfbm(p * 1.3 + vec2(0.0, -t * 0.10), 3), sfbm(p * 1.3 + vec2(5.2, 1.3 - t * 0.12), 3));
+    vec2 r = vec2(sfbm(p * 1.9 + q * 2.6 + vec2(1.7 + t * 0.03, 9.2 - t * 0.16), 3),
+                  sfbm(p * 1.9 + q * 2.6 + vec2(8.3 - t * 0.02, 2.8 - t * 0.14), 3));
+    return p * 1.25 + r * 2.1;
+  }
   void main(){
     vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
-    float t = uTime * 0.12;
-    vec2 q = vec2(fbm(p * 2.2 + vec2(0.0, -t)), fbm(p * 2.2 + vec2(4.1, -t * 1.3)));
-    float n = fbm(p * 1.8 + q * 1.6 + vec2(0.0, -t * 0.7));
-    // smoke rolls in from the edges first, then closes over the middle
-    float edge = smoothstep(0.15, 0.95, length(p));
-    float a = clamp((uAmount * 1.7 - (1.0 - n) + edge * 0.35 * (1.0 - uAmount)) * 2.2, 0.0, 1.0);
-    vec3 col = mix(vec3(0.74, 0.70, 0.74), vec3(0.97, 0.94, 0.90), n);
-    col = mix(col, vec3(1.0, 0.86, 0.80), q.x * 0.25);
-    gl_FragColor = vec4(col, a);
+    float t = uTime;
+    vec2 b = warp(p, t);
+    vec2 drift = vec2(0.0, -t * 0.05);
+    float n = sfbm(b + drift, 5) + 0.5;
+    float fine = sfbm(b * 3.3 + vec2(0.0, -t * 0.4), int(uDetail));
+    // a second look a little toward the light (above, to the right): where the smoke thins that
+    // way, this side faces the light; where it thickens, this side is in the smoke's own shadow
+    float nl = sfbm(b + vec2(0.04, 0.1) + drift, 5) + 0.5;
+    float rad = length(p * vec2(0.85, 1.0));
+    float k = uAmount;
+    // how much smoke there is here: diving in, it rolls in from the edges and closes over the
+    // middle; coming out, it parts from the middle first and the room shows through the hole
+    float cov = k * 1.5 - 0.42;
+    cov += (1.0 - uOut) * (rad - 0.5) * 0.7 * (1.0 - k);
+    cov -= uOut * (0.55 - rad) * 0.9 * (1.0 - k);
+    float dens = n + cov - 0.5;
+    // fine wisps eat into the thin edges, never the thick middle
+    dens += fine * 0.55 * (1.0 - smoothstep(0.1, 0.6, dens));
+    dens = clamp(dens, 0.0, 1.5);
+    float a = 1.0 - exp(-dens * dens * 10.0);
+    a = max(a, smoothstep(0.86, 0.97, k)); // solid at the peak: nothing behind shows through
+    float lit = clamp((n - nl) * 7.0 + 0.5 + fine * 0.6, 0.0, 1.0);
+    vec3 shade = vec3(0.24, 0.22, 0.3);
+    vec3 light = vec3(0.97, 0.94, 0.9);
+    vec3 col = mix(shade, light, lit);
+    // thick smoke goes a little grey inside, thin smoke scatters cool
+    col *= 0.78 + 0.3 * smoothstep(0.0, 1.0, n);
+    col = mix(col, vec3(0.66, 0.67, 0.78), (1.0 - smoothstep(0.0, 0.5, dens)) * 0.4);
+    // and a warm cast low down, from the paper still smouldering beneath it
+    col += vec3(0.5, 0.2, 0.08) * (1.0 - lit) * smoothstep(0.3, -0.6, p.y) * 0.18;
+    gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
   }
 `;
 
@@ -399,15 +479,36 @@ export const steamFrag = /* glsl */ `
   precision highp float;
   uniform float uTime;
   varying vec2 vUv;
-  ${noise}
+  ${smokeLib}
+  // Smoke off a lit tip, the way it really goes: a thin, smooth ribbon rising straight from the
+  // ember, which starts to waver, then folds over on itself and tears into curls that spread
+  // and fade.
+  float strand(vec2 uv, float t, float seed){
+    float y = uv.y;
+    float turb = smoothstep(0.04, 0.62, y);
+    // the whole column sways (slowly, from the air in the room), more the higher it gets
+    float sway = sfbm(vec2(y * 1.6 - t * 0.35, seed), 3) * (0.06 + turb * 0.5);
+    // the ribbon waves, faster up the column as it breaks up
+    float wave = sin(y * (18.0 + seed * 6.0) - t * 3.2 + seed * 4.0) * 0.012 * smoothstep(0.02, 0.2, y) * (1.0 - turb);
+    // and then folds: noise pushes it sideways, harder the higher up
+    float fold = sfbm(vec2(uv.x * 3.0 + seed, y * 4.5 - t * 0.9), 4) * turb * 0.42;
+    float x = uv.x - 0.5 - sway - wave - fold;
+    float width = 0.008 + turb * turb * 0.16;
+    float ribbon = exp(-x * x / (width * width));
+    // up high it tears into wisps
+    float tear = sfbm(vec2(x * 9.0 / (0.25 + turb), y * 6.0 - t * 1.2 + seed), 4) + 0.5;
+    return ribbon * mix(1.0, smoothstep(0.35, 0.75, tear) * 1.6, turb);
+  }
   void main(){
     vec2 uv = vUv;
-    float sway = sin(uv.y * 5.0 - uTime * 1.3) * 0.09 * uv.y;
-    float x = uv.x - 0.5 + sway;
-    float n = fbm(vec2(x * 4.0, uv.y * 2.4 - uTime * 0.55));
-    float wisp = smoothstep(0.42, 0.78, n);
-    float mask = smoothstep(0.0, 0.18, uv.y) * smoothstep(1.0, 0.35, uv.y) * smoothstep(0.42, 0.06, abs(x));
-    gl_FragColor = vec4(vec3(0.97, 0.95, 0.92), wisp * mask * 0.55);
+    float t = uTime;
+    float d = strand(uv, t, 0.0) + 0.55 * strand(uv + vec2(0.012, 0.0), t * 0.93, 3.7);
+    float fade = smoothstep(0.0, 0.03, uv.y) * (1.0 - smoothstep(0.5, 0.98, uv.y)) * smoothstep(0.5, 0.36, abs(uv.x - 0.5));
+    float turb = smoothstep(0.04, 0.62, uv.y);
+    // thin smoke scatters blue-ish; where it gathers it's whiter
+    vec3 col = mix(vec3(0.74, 0.78, 0.92), vec3(0.96, 0.94, 0.9), clamp(d, 0.0, 1.0));
+    float a = (1.0 - exp(-d * 1.6)) * fade * (0.8 - 0.4 * turb);
+    gl_FragColor = vec4(col, a);
   }
 `;
 
@@ -418,14 +519,25 @@ export const hazeFrag = /* glsl */ `
   uniform float uAmount;
   uniform float uSeed;
   varying vec2 vUv;
-  ${noise}
+  ${smokeLib}
+  // A bank of smoke hanging in the room: slow, layered, lit from above, with the edges broken
+  // up so no puff ever shows the outline of the card it's drawn on.
   void main(){
-    vec2 p = vUv * vec2(2.4, 1.8) + uSeed;
-    vec2 q = vec2(fbm(p + vec2(uTime * 0.035, -uTime * 0.02)), fbm(p * 1.3 + vec2(3.1, uTime * 0.03)));
-    float n = fbm(p * 1.6 + q * 1.8 - vec2(uTime * 0.025, 0.0));
-    float wisp = smoothstep(0.28, 0.85, n);
+    float t = uTime;
+    vec2 p = vUv * vec2(2.2, 1.6) + uSeed;
+    vec2 q = vec2(sfbm(p + vec2(t * 0.03, -t * 0.02), 3), sfbm(p * 1.3 + vec2(3.1, t * 0.025), 3));
+    vec2 b = p * 1.4 + q * 2.2 - vec2(t * 0.02, -t * 0.012);
+    float n = sfbm(b, 5) + 0.5;
+    float nl = sfbm(b + vec2(0.0, 0.08), 5) + 0.5;
+    float fine = sfbm(b * 3.2 + vec2(0.0, -t * 0.08), 3);
     vec2 c = vUv - 0.5;
-    float edge = smoothstep(0.5, 0.12, length(c * vec2(1.0, 1.25)));
-    gl_FragColor = vec4(vec3(0.8, 0.78, 0.86), wisp * edge * uAmount);
+    float r = length(c * vec2(1.0, 1.3)) + (n - 0.5) * 0.3;
+    float edge = smoothstep(0.5, 0.1, r);
+    float dens = (n - 0.32 + fine * 0.3 * (1.0 - n)) * edge;
+    dens = max(dens, 0.0);
+    float a = (1.0 - exp(-dens * 3.0)) * uAmount;
+    float lit = clamp((n - nl) * 6.0 + 0.55, 0.0, 1.0);
+    vec3 col = mix(vec3(0.42, 0.4, 0.5), vec3(0.9, 0.87, 0.9), lit);
+    gl_FragColor = vec4(col, a);
   }
 `;

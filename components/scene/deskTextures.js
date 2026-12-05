@@ -39,6 +39,34 @@ const B = (px, w = 600) => `${w} ${px}px ${assets.fonts.body}`;
 // Every texture made here, so the scene can upload them to the GPU ahead of time.
 export const madeTextures = [];
 
+// Painting is heavy, so paints wait their turn: one per idle moment, never several in one frame.
+const paintQueue = [];
+let pumping = false;
+const whenIdle = (fn) =>
+  typeof requestIdleCallback === "function" ? requestIdleCallback(fn, { timeout: 200 }) : setTimeout(fn, 24);
+function pump() {
+  if (!paintQueue.length) {
+    pumping = false;
+    return;
+  }
+  pumping = true;
+  whenIdle(() => {
+    const job = paintQueue.shift();
+    let r;
+    try {
+      r = job.paint();
+    } catch {}
+    Promise.resolve(r).catch(() => {}).then(job.done);
+    pump();
+  });
+}
+export function schedulePaint(paint) {
+  return new Promise((done) => {
+    paintQueue.push({ paint, done });
+    if (!pumping) pump();
+  });
+}
+
 // A canvas texture that paints itself once fonts and the logo are ready.
 export function makeTexture(w, h, paint, { srgb = true, repeat } = {}) {
   const canvas = document.createElement("canvas");
@@ -52,9 +80,12 @@ export function makeTexture(w, h, paint, { srgb = true, repeat } = {}) {
     tex.repeat.set(repeat[0], repeat[1]);
   }
   tex.userData.done = ready()
-    .then(() => paint(canvas.getContext("2d"), w, h))
-    .then(() => (tex.needsUpdate = true))
-    .catch(() => {});
+    .then(() => schedulePaint(() => paint(canvas.getContext("2d"), w, h)))
+    .then(() => {
+      tex.needsUpdate = true;
+      tex.userData.painted = true;
+    })
+    .catch(() => (tex.userData.painted = true));
   madeTextures.push(tex);
   return tex;
 }
@@ -1106,7 +1137,7 @@ export function normalMapOf(source, strength = 2, { invert = false } = {}) {
   tex.wrapS = source.wrapS;
   tex.wrapT = source.wrapT;
   tex.repeat.copy(source.repeat);
-  (source.userData.done || Promise.resolve()).then(() => {
+  (source.userData.done || Promise.resolve()).then(() => schedulePaint(() => {
     const w = img.width;
     const h = img.height;
     const src = img.getContext("2d").getImageData(0, 0, w, h).data;
@@ -1129,7 +1160,7 @@ export function normalMapOf(source, strength = 2, { invert = false } = {}) {
       }
     ctx.putImageData(out, 0, 0);
     tex.needsUpdate = true;
-  });
+  })).finally(() => (tex.userData.painted = true));
   madeTextures.push(tex);
   return tex;
 }

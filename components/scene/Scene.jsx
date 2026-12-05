@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
@@ -562,7 +562,7 @@ function SmokeVeil() {
       new THREE.ShaderMaterial({
         vertexShader: veilVert,
         fragmentShader: veilFrag,
-        uniforms: { uAmount: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 } },
+        uniforms: { uAmount: { value: 0 }, uOut: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 }, uDetail: { value: LOW ? 2 : 4 } },
         transparent: true,
         depthTest: false,
         depthWrite: false,
@@ -574,6 +574,7 @@ function SmokeVeil() {
     const E = DESK.enter;
     const amount = d < E ? ease(seg(d, E * 0.35, E * 0.95)) : 1 - ease(seg(d, E + 0.01, E + 0.08));
     material.uniforms.uAmount.value = amount;
+    material.uniforms.uOut.value = d < E ? 0 : 1;
     material.uniforms.uTime.value = state.clock.elapsedTime;
     material.uniforms.uAspect.value = size.width / size.height;
     mesh.current.visible = amount > 0.001;
@@ -634,10 +635,25 @@ function ReadySignal() {
     if (st.frames > 24 && !st.busy) {
       st.sent = true;
       window.__sceneReady = true;
+      performance.mark("scene-ready");
       window.dispatchEvent(new Event("scene:ready"));
     }
   });
   return null;
+}
+
+// The lounge is only seen at the end of the dive, so it isn't built while the loader is up:
+// it mounts once the visitor is in and the hero has settled, as a transition, so React builds
+// it in slices between frames.
+function AfterIntro({ children }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const go = () => startTransition(() => setOn(true));
+    if (window.__siteIn) go();
+    else window.addEventListener("site:in", go, { once: true });
+    return () => window.removeEventListener("site:in", go);
+  }, []);
+  return on ? children : null;
 }
 
 export default function Scene() {
@@ -661,7 +677,9 @@ export default function Scene() {
       <Suspense fallback={null}>
         <HeroDavid />
       </Suspense>
-      <Lounge />
+      <AfterIntro>
+        <Lounge />
+      </AfterIntro>
       <SmokeVeil />
       <ReadySignal />
       <RoomFX />

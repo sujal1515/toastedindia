@@ -21,7 +21,7 @@ import { packPrice } from "@/lib/products";
 
 // the drop's scroll length, in screen heights x 100: sliding through the panels, then holding on
 // the last one while it burns away
-const DROP_SLIDE = products.length * 100;
+const DROP_SLIDE = (products.length + 1) * 100; // the story, then a panel per product
 const DROP_BURN = 160;
 
 const NAV_LINKS = [
@@ -208,13 +208,6 @@ export default function Site() {
             setActive(a);
           }
           document.querySelector(".desk-vignette").style.opacity = p > DESK.enter + 0.02 ? 1 : 0;
-          // "Step inside the sesh." writes itself in as the smoke clears, then lifts away
-          const intro = document.querySelector(".desk-intro");
-          const k = gsap.utils.clamp(0, 1, (p - (DESK.enter + 0.004)) / 0.08);
-          const out = gsap.utils.clamp(0, 1, (p - (DESK.overview[1] - 0.004)) / 0.04);
-          intro.style.setProperty("--k", k.toFixed(4));
-          intro.style.setProperty("--out", out.toFixed(4));
-          intro.style.visibility = k > 0 && out < 1 ? "visible" : "hidden";
           show(".desk-ui", fadeWin(p, DESK.enter + 0.07, DESK.finale - 0.01));
           show(".desk-finale", fadeWin(p, DESK.finale, 1.2, 0.03));
         },
@@ -316,16 +309,23 @@ export default function Site() {
   /* ---------- entering the site ---------- */
   useEffect(() => {
     if (gate !== "done") return;
-    const tl = gsap.timeline({ onComplete: () => lenisRef.current?.start() });
+    const tl = gsap.timeline({
+      onComplete: () => {
+        lenisRef.current?.start();
+        // the hero has settled: the scene may start building the lounge now
+        window.__siteIn = true;
+        window.dispatchEvent(new Event("site:in"));
+      },
+    });
     tl.to(scroll, { intro: 1, duration: 1.8, ease: "power3.out" }, 0);
     tl.fromTo(".hb-bubble", { scale: 0, rotate: -14 }, { scale: 1, rotate: 0, duration: 0.9, ease: "back.out(2.2)" }, 1.1);
-    // the ticket is dealt in, the class ringed, the ticket signed and underlined, and the stamp
-    // pressed into the corner
-    tl.fromTo(".tc", { y: 140, rotate: 9, opacity: 0 }, { y: 0, rotate: 0, opacity: 1, duration: 1.2, ease: "power4.out" }, 0.45);
-    tl.fromTo(".tc-ring path", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.5, ease: "power2.inOut" }, 1.4);
-    tl.fromTo(".tc-sign-ink", { clipPath: "inset(-30% 100% -30% 0%)" }, { clipPath: "inset(-30% 0% -30% 0%)", duration: 1.4, ease: "power1.inOut" }, 1.6);
-    tl.fromTo(".tc-sign-line path", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.5, ease: "power2.out" }, 2.9);
-    tl.fromTo(".tc-stamp", { scale: 1.9, opacity: 0, rotate: 30 }, { scale: 1, opacity: 1, rotate: 0, duration: 0.6, ease: "back.out(1.8)" }, 1.55);
+    // the ticket floats in from off the screen like a loose sheet of card and lies down in its
+    // place; then it's ringed, signed, and stamped (components/HeroTicket.jsx)
+    tl.call(() => {
+      if (window.__heroTicket) return; // already sent off by the gate as it cleared
+      window.__heroTicket = true;
+      window.dispatchEvent(new Event("hero:ticket"));
+    }, null, 0.4);
     tl.fromTo(".hero .ch > span", { y: 0, yPercent: 115, rotate: 8 }, { y: 0, yPercent: 0, rotate: 0, duration: 1, stagger: 0.03, ease: "power4.out" }, 0.55)
       .fromTo(".hero .fade", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.8, stagger: 0.08, ease: "power3.out" }, "-=0.6")
       .fromTo(".nav", { y: 0, yPercent: -120 }, { y: 0, yPercent: 0, duration: 0.8, ease: "power3.out" }, "-=0.9");
@@ -462,20 +462,6 @@ export default function Site() {
         <section className="dive" id="dive">
           <div className="sticky">
             <div className="desk-vignette" aria-hidden="true" />
-            {/* revealed letter by letter as the smoke clears onto the room, then drifts away */}
-            <div className="desk-intro">
-              <h2 className="desk-step" aria-label="Step inside the sesh.">
-                {["Step inside", "the sesh."].map((row, r) => (
-                  <span className={`desk-step-row ${r ? "accent" : ""}`} key={row} aria-hidden="true">
-                    {row.split("").map((ch, i) => (
-                      <span className="l" key={i} style={{ "--i": i + r * 11 }}>{ch === " " ? "\u00A0" : ch}</span>
-                    ))}
-                  </span>
-                ))}
-              </h2>
-              <p className="desk-step-sub">Everything we make, on one table.</p>
-            </div>
-
             <div className="desk-ui">
               {products.map((p, i) => (
                 <article className={`desk-card ${active === i ? "on" : ""}`} key={p.slug} aria-hidden={active !== i}>
@@ -535,6 +521,59 @@ export default function Site() {
                 <p className="eyebrow">The drop</p>
                 <h2>Five pieces.<br /><span className="outline">Zero filler.</span></h2>
                 <p className="panel-intro-sub">Three packs. Two trays. Keep scrolling →</p>
+              </div>
+
+              {/* the story of Toasted, on the same page, before the pieces */}
+              <div className="panel panel-story">
+                <div className="story-head">
+                  <p className="rise eyebrow">The story of Toasted</p>
+                  <h2 className="rise">
+                    Two friends.
+                    <br />
+                    One city.
+                    <span className="outline">Zero boring.</span>
+                  </h2>
+                  <blockquote className="rise story-quote">
+                    “As they lit up their hand-rolled masterpieces, the people of the city knew they were not just
+                    smoking, but representing themselves.”
+                  </blockquote>
+                </div>
+                <div className="rise story-card">
+                  <span className="story-sign" aria-hidden="true">
+                    <small>बृहन्मुंबई महानगरपालिका</small>
+                    मुंबई
+                  </span>
+                  <ol className="story-beats">
+                    <li>
+                      <b>01 — The itch</b>
+                      <p>
+                        In the heart of Mumbai, two friends grew weary of the mundane and unimaginative smoking
+                        accessories that flooded the market. Determined to break free from the ordinary and embrace
+                        their creativity, they set out to build their very own rolling paper and smoking accessories
+                        brand, christened <em>“Toasted”</em>.
+                      </p>
+                    </li>
+                    <li>
+                      <b>02 — The craft</b>
+                      <p>
+                        Each design is carefully crafted to mirror the city&apos;s diverse and dynamic culture: a
+                        testament to local artistry and innovation. Homegrown, culture-driven and visually loud, it
+                        spread like wildfire among their peers, who embraced Toasted as a symbol of self-expression
+                        and individuality, and vouch for it all day.
+                      </p>
+                    </li>
+                    <li>
+                      <b>03 — The movement</b>
+                      <p>
+                        Not just smoking: people representing themselves in their own unique way. A movement that
+                        celebrates the rich tapestry of their urban identity.
+                      </p>
+                    </li>
+                  </ol>
+                  <p className="story-sticker">
+                    Come get <span>Toasted</span> with us!
+                  </p>
+                </div>
               </div>
 
               {products.map((p, i) => (

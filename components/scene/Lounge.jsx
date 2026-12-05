@@ -23,7 +23,7 @@ import { scroll, ease, seg, lerp } from "@/lib/store";
 import { ROOM, DESK, LAYOUT, LIFT, TILT, deskState, focusAmount, activeIndex, requestFocus } from "@/lib/desk";
 import { products } from "@/lib/products";
 import { LOW } from "@/lib/device";
-import { ready, madeTextures, trayArtTexture, TRAY_INK, grinderTopTexture, glowTexture, clothTexture } from "./deskTextures";
+import { madeTextures, trayArtTexture, TRAY_INK, grinderTopTexture, glowTexture, clothTexture } from "./deskTextures";
 import {
   tanLeatherTexture, leatherBumpTexture, monsteraTexture, scrollworkTexture, loungeRugTexture, floorboardTexture,
   paintTV, tvTexture, TV,
@@ -1395,18 +1395,43 @@ export function Lounge() {
     };
   }, []);
 
-  // compile the room's shaders and upload its textures early, so the reveal doesn't stutter
-  useEffect(() => {
-    const id = setTimeout(() => {
-      ready().then(() => {
-        madeTextures.forEach((t) => gl.initTexture(t));
-        // compile() starts every program without waiting on it (the driver links them in the
-        // background). compileAsync's readiness poll throws if a material is disposed meanwhile.
-        gl.compile(scene, camera);
+  // Upload the room's textures and compile its shaders well before the reveal, so it doesn't
+  // stutter, but a little at a time so the hero above keeps its frame rate: one texture per
+  // frame as each finishes painting, then the shaders once they're all up.
+  const warm = useRef({ i: 0, done: false, wait: 0 });
+  useFrame(() => {
+    const w = warm.current;
+    if (w.done) return;
+    if (w.wait-- > 0) return;
+    const t = madeTextures[w.i];
+    if (t) {
+      if (!t.userData.painted) return;
+      gl.initTexture(t);
+      w.i++;
+      return;
+    }
+    w.done = true;
+    // (compile() skips hidden objects, and the smoke veil and haze are hidden until the
+    // transition, so everything is shown just for the call)
+    const go = () => {
+      const hidden = [];
+      scene.traverse((o) => {
+        if (!o.visible) {
+          hidden.push(o);
+          o.visible = true;
+        }
       });
-    }, 1200);
-    return () => clearTimeout(id);
-  }, [gl, scene, camera]);
+      try {
+        gl.compile(scene, camera);
+      } finally {
+        hidden.forEach((o) => (o.visible = false));
+      }
+    };
+    // compile() starts every program without waiting on it (the driver links them in the
+    // background). compileAsync's readiness poll throws if a material is disposed meanwhile.
+    if (typeof requestIdleCallback === "function") requestIdleCallback(go, { timeout: 800 });
+    else setTimeout(go, 50);
+  });
 
   const cable = (from, to, sag) => [from, [lerp(from[0], to[0], 0.3), 0.014, lerp(from[2], to[2], 0.3) + sag], [lerp(from[0], to[0], 0.7), 0.014, lerp(from[2], to[2], 0.7) + sag * 0.6], to];
   return (

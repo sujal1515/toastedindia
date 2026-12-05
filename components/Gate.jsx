@@ -225,6 +225,12 @@ function startShader(canvas, uniforms) {
   };
 }
 
+const heroTicket = () => {
+  if (window.__heroTicket) return;
+  window.__heroTicket = true;
+  window.dispatchEvent(new Event("hero:ticket"));
+};
+
 export default function Gate({ onDone }) {
   const root = useRef(null);
   const canvas = useRef(null);
@@ -233,6 +239,7 @@ export default function Gate({ onDone }) {
   const flow = useRef({ ready: false, want: false, leaving: false });
   const [mode, setMode] = useState("ask"); // ask | denied | waiting (said yes, still loading)
   const [pct, setPct] = useState(0);
+  const bar = useRef(null);
 
   const leave = () => {
     const f = flow.current;
@@ -244,7 +251,10 @@ export default function Gate({ onDone }) {
       .to(q(".gate-side > *"), { y: 24, opacity: 0, duration: 0.45, stagger: 0.04, ease: "power2.in" })
       .to(q(".gate-letter"), { yPercent: -120, rotate: () => gsap.utils.random(-25, 25), opacity: 0, filter: "blur(12px)", duration: 0.8, stagger: 0.05, ease: "power3.in" }, 0)
       .to(shader.current, { zoom: 1, duration: 1.3, ease: "power3.in" }, 0.15)
-      .to(root.current, { opacity: 0, duration: 0.55, ease: "power1.out" }, "-=0.35");
+      .to(root.current, { opacity: 0, duration: 0.55, ease: "power1.out" }, "-=0.35")
+      // the hero ticket sets off while the gate is still clearing, so it's there as the hero shows
+      // (components/HeroTicket.jsx; components/Site.jsx sends it too, in case it hasn't gone)
+      .call(heroTicket, null, 0.85);
   };
 
   const enter = () => {
@@ -285,23 +295,31 @@ export default function Gate({ onDone }) {
     window.addEventListener("scene:ready", onReady);
     // never strand anyone behind the gate if something fails to report
     const fallback = setTimeout(onReady, 12000);
-    const id = setInterval(() => {
-      const creep = Math.min(0.86, (performance.now() - t0) / 5000);
+    // every frame, eased by elapsed time, so the bar glides rather than ticking; the number
+    // only re-renders when it changes
+    let id;
+    let last = t0;
+    let lastPct = -1;
+    const tick = (now) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const creep = 0.86 * (1 - Math.exp(-(now - t0) / 2200));
       const target = f.ready ? 1 : Math.max(creep, reported * 0.9);
-      shown += (target - shown) * 0.18;
+      shown += (target - shown) * (1 - Math.exp(-dt * (f.ready ? 7 : 4)));
       if (f.ready && shown > 0.995) shown = 1;
-      setPct(Math.round(shown * 100));
-      if (shown === 1) {
-        clearInterval(id);
-        leave();
-      }
-    }, 50);
+      if (bar.current) bar.current.style.transform = `scaleX(${shown})`;
+      const p = Math.round(shown * 100);
+      if (p !== lastPct) setPct((lastPct = p));
+      if (shown === 1) return leave();
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
     // letters arrive one by one
     const q = gsap.utils.selector(root);
     gsap.fromTo(q(".gate-letter"), { yPercent: 110, opacity: 0, filter: "blur(14px)" }, { yPercent: 0, opacity: 1, filter: "blur(0px)", duration: 1.1, stagger: 0.07, ease: "power4.out", delay: 0.15 });
     gsap.fromTo(q(".gate-side > *"), { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, stagger: 0.07, ease: "power3.out", delay: 0.5 });
     return () => {
-      clearInterval(id);
+      cancelAnimationFrame(id);
       clearTimeout(fallback);
       window.removeEventListener("scene:progress", onProgress);
       window.removeEventListener("scene:ready", onReady);
@@ -363,7 +381,7 @@ export default function Gate({ onDone }) {
               </div>
             )}
             <div className={`gate-load ${loading ? "" : "done"}`} role="status" aria-live="polite">
-              <span className="gate-load-bar"><i style={{ transform: `scaleX(${pct / 100})` }} /></span>
+              <span className="gate-load-bar"><i ref={bar} style={{ transform: "scaleX(0)" }} /></span>
               <span className="gate-load-text">{loading ? `${pct}%` : "Ready"}</span>
             </div>
           </div>

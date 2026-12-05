@@ -109,8 +109,13 @@ const FRAG = /* glsl */ `
 
     // ---- the smoke ----
     vec2 w = vec2(fbm(p * 1.4 + vec2(0.0, -T * 0.08)), fbm(p * 1.4 + vec2(5.2, 1.7 - T * 0.1)));
-    float dens = fbm(p * 2.2 + w * 1.8 + vec2(T * 0.02, -T * 0.2));
-    float fine = fbm(p * 6.5 + w * 2.4 + vec2(0.0, -T * 0.4));
+    // a second warp layer, so the smoke folds and curls rather than just drifting
+    vec2 w2 = vec2(fbm(p * 2.3 + w * 2.2 + vec2(1.7, 9.2 - T * 0.16)), fbm(p * 2.3 + w * 2.2 + vec2(8.3, 2.8 - T * 0.13)));
+    vec2 bp = p * 2.2 + w2 * 1.6 + vec2(T * 0.02, -T * 0.2);
+    float dens = fbm(bp);
+    // the same smoke a little toward the light above: tells which side of each curl is lit
+    float densL = fbm(bp + vec2(0.03, 0.09)) - dens;
+    float fine = fbm(p * 6.5 + w2 * 2.4 + vec2(0.0, -T * 0.4));
     dens = dens * 0.7 + fine * 0.3;
     // it rises off the edge: where the edge was a little below here
     float xs = field(p - vec2((w.x - 0.5) * 0.2, 0.2 + 0.12 * w.y)) - R;
@@ -126,7 +131,12 @@ const FRAG = /* glsl */ `
     float sa = smoothstep(0.2, 0.75, dens + m * 0.55 - 0.2) * m;
     sa = clamp(sa * 1.15, 0.0, 0.97);
     float lit = smoothstep(0.3, 0.85, dens + (fine - 0.5) * 0.35);
-    vec3 sc = mix(vec3(0.09, 0.07, 0.11), vec3(0.62, 0.58, 0.64), lit);
+    // self-shadowing: curls facing up catch the light, their undersides go dark
+    float face = clamp(-densL * 5.0 + 0.5, 0.0, 1.0);
+    lit = clamp(lit * 0.55 + face * 0.6 - 0.08, 0.0, 1.0);
+    vec3 sc = mix(vec3(0.07, 0.055, 0.09), vec3(0.7, 0.66, 0.7), lit);
+    // thin smoke scatters a little cool
+    sc = mix(sc, vec3(0.42, 0.44, 0.54), (1.0 - smoothstep(0.35, 0.7, dens)) * 0.25);
     // lit from beneath by the fire
     sc += vec3(0.55, 0.18, 0.03) * exp(-abs(x) / 0.08) * burning * (1.0 - lit * 0.5);
 
