@@ -136,10 +136,11 @@ function Bag({ items }) {
           className="btn btn-hot"
           onClick={() => {
             cart.close();
-            document.querySelector("#drop")?.scrollIntoView({ behavior: "smooth" });
+            // over to the pieces on the desk in the lounge
+            window.dispatchEvent(new CustomEvent("desk:focus", { detail: 0 }));
           }}
         >
-          See the drop
+          Shop the pieces
         </button>
       </div>
     );
@@ -149,7 +150,7 @@ function Bag({ items }) {
       <ul className="bag-lines">
         {lines.map((l) => (
           <li key={`${l.slug}-${l.size}`} className="bag-line">
-            <img src={`/products/${l.slug}.jpg`} alt="" />
+            <img src={`/products/${l.slug}-s.webp`} alt="" />
             <div className="bag-line-info">
               <b>{l.product.name} {l.product.name2}</b>
               <span>Pack of {l.size} · {rupees(l.each)} each</span>

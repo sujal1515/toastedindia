@@ -545,7 +545,7 @@ export default function HeroTicket({ onShop }) {
                   </p>
                   <a
                     className="tc-url"
-                    href="#drop"
+                    href="#dive"
                     onClick={(e) => {
                       e.preventDefault();
                       onShop?.();

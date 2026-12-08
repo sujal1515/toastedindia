@@ -16,21 +16,28 @@ import Footer from "./Footer";
 import BurnSmoke from "./BurnSmoke";
 import HeroTicket from "./HeroTicket";
 import SpeechBubble from "./SpeechBubble";
+import ReelsTV from "./ReelsTV";
+import { STORY, STORY_RED } from "./story/storyCopy";
+import WallBurn from "./story/WallBurn";
 import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
 
-// the drop's scroll length, in screen heights x 100: sliding through the panels, then holding on
-// the last one while it burns away
-const DROP_SLIDE = (products.length + 1) * 100; // the story, then a panel per product
-const DROP_BURN = 160;
+// Toasted TV's scroll length, in screen heights x 100: it holds on the two reels while you watch
+// (components/ReelsTV.jsx), then while it burns away
+const REELS_WATCH = 120;
+const REELS_BURN = 160;
+const REELS_HOLD = REELS_WATCH + REELS_BURN;
+// the story of Toasted: the poster scrolls up behind the glass joint over this many screens
+const STORY_LEN = 320;
 
 const NAV_LINKS = [
   { label: "Ritual", sel: "#story" },
   { label: "Dive in", sel: "#dive" },
-  { label: "The drop", sel: "#drop" },
+  { label: "Toasted TV", sel: "#reels" },
 ];
 
 const Scene = dynamic(() => import("./scene/Scene"), { ssr: false });
+const StoryGlass = dynamic(() => import("./story/StoryGlass"), { ssr: false });
 
 const Letters = ({ text }) =>
   text.split("").map((ch, i) => (
@@ -42,9 +49,10 @@ const Letters = ({ text }) =>
 export default function Site() {
   const root = useRef(null);
   const lenisRef = useRef(null);
+  const storyRef = useRef(null);
   const [gate, setGate] = useState("up"); // up (age gate / loader showing) | done
   const [active, setActive] = useState(-1);
-  // chosen pack size per product (shared by the lounge cards and the drop panels)
+  // chosen pack size per product (on the lounge cards)
   const [sizes, setSizes] = useState({});
   const sizeOf = (slug) => sizes[slug] ?? 1;
   const pickSize = (slug) => (n) => setSizes((s) => ({ ...s, [slug]: n }));
@@ -213,68 +221,49 @@ export default function Site() {
         },
       });
 
-      // horizontal drop: it slides through the panels, then holds on the last one while it
-      // burns away (components/BurnSmoke.jsx)
-      const drop = document.querySelector(".drop");
-      const track = document.querySelector(".drop-track");
-      const panels = gsap.utils.toArray(".panel");
-      const dropTop = () => drop.getBoundingClientRect().top + window.scrollY;
-      const held = () => drop.offsetHeight - window.innerHeight;
-      const slideLen = () => held() * DROP_SLIDE / (DROP_SLIDE + DROP_BURN);
-      const slide = gsap.to(track, {
-        x: () => -(track.scrollWidth - window.innerWidth),
-        ease: "none",
-        scrollTrigger: {
-          trigger: drop,
-          start: "top top",
-          end: () => "+=" + slideLen(),
-          scrub: 0.6,
-          invalidateOnRefresh: true,
-        },
-      });
-      // the burn, while it holds; then the drop scrolls away and the footer comes up through the
-      // smoke (once the panel has burnt, the drop behind the smoke is left dark)
+      // Toasted TV comes on: as it rises, the two lines of the name rise out of their masks and
+      // each reel opens upward out of nothing, its picture settling from a slight zoom; the rest
+      // fades in after
+      const tv = document.querySelector(".reels");
+      const tvTop = () => tv.getBoundingClientRect().top + window.scrollY;
+      const held = () => tv.offsetHeight - window.innerHeight;
+      const watchLen = () => held() * REELS_WATCH / REELS_HOLD;
+      const tvIn = { trigger: ".reels", start: "top bottom", end: "top top", scrub: 0.6 };
+      gsap.timeline({ scrollTrigger: tvIn })
+        .fromTo(".tv-line > span", { yPercent: 110 }, { yPercent: 0, ease: "power3.out", stagger: 0.12 }, 0.25)
+        .fromTo(
+          ".reel-in",
+          { yPercent: 14, clipPath: "inset(100% 0% 0% 0% round 18px)" },
+          { yPercent: 0, clipPath: "inset(-30% -30% -30% -30% round 18px)", ease: "power3.out", stagger: 0.14 },
+          0.05,
+        )
+        .fromTo(".reel-in video", { scale: 1.3 }, { scale: 1, ease: "power2.out", stagger: 0.14 }, 0.05)
+        .fromTo(".tv-eyebrow, .tv-sub, .tv-list li, .tv-sound, .reel figcaption, .tv-keys", { opacity: 0, y: 24 }, { opacity: 1, y: 0, stagger: 0.04, ease: "power2.out" }, 0.45);
+      // then the burn, while it still holds; then it scrolls away and the footer comes up through
+      // the smoke (once it has burnt, what's behind the smoke is left dark, and the reels stop)
       const setBurn = (b, o) => {
         burn.b = b;
         burn.o = o;
-        drop.classList.toggle("burnt", o > 0);
+        tv.classList.toggle("burnt", o > 0);
+        // stopped as it burns; scroll back up out of the smoke and they pick up again
+        const gone = b > 0.85;
+        if (gone !== (tv.dataset.gone === "1")) {
+          tv.dataset.gone = gone ? "1" : "0";
+          if (gone) tv.querySelectorAll("video").forEach((v) => !v.paused && v.pause());
+          else window.dispatchEvent(new Event("reels:wake"));
+        }
       };
       ScrollTrigger.create({
-        start: () => dropTop() + slideLen(),
-        end: () => dropTop() + held(),
+        start: () => tvTop() + watchLen(),
+        end: () => tvTop() + held(),
         onUpdate: (self) => setBurn(self.progress, burn.o),
         onRefresh: (self) => setBurn(self.progress, burn.o),
       });
       ScrollTrigger.create({
-        start: () => dropTop() + held(),
-        end: () => Math.min(ScrollTrigger.maxScroll(window), dropTop() + drop.offsetHeight),
+        start: () => tvTop() + held(),
+        end: () => Math.min(ScrollTrigger.maxScroll(window), tvTop() + tv.offsetHeight),
         onUpdate: (self) => setBurn(burn.b, self.progress),
         onRefresh: (self) => setBurn(burn.b, self.progress),
-      });
-      panels.forEach((panel) => {
-        const bits = panel.querySelectorAll(".rise");
-        if (!bits.length) return;
-        gsap.from(bits, {
-          yPercent: 60,
-          opacity: 0,
-          stagger: 0.06,
-          duration: 0.8,
-          ease: "power3.out",
-          scrollTrigger: { trigger: panel, containerAnimation: slide, start: "left 65%" },
-        });
-        const img = panel.querySelector(".shot");
-        if (img) {
-          gsap.fromTo(
-            img,
-            { rotate: -10, scale: 0.8 },
-            {
-              rotate: 4,
-              scale: 1,
-              ease: "none",
-              scrollTrigger: { trigger: panel, containerAnimation: slide, start: "left right", end: "right left", scrub: true },
-            }
-          );
-        }
       });
 
       // global progress bar
@@ -285,12 +274,25 @@ export default function Site() {
         scrollTrigger: { start: 0, end: "max", scrub: true },
       });
 
-      // hide the canvas once opaque sections cover it
+      // the red wall of the story comes up over the lounge, its top edge burning: the lounge
+      // drops back and darkens under it, and the last words there drift up and go
+      const over = { trigger: ".tstory", start: "top bottom", end: "top top", scrub: true };
+      gsap.fromTo(".webgl", { yPercent: 0 }, { yPercent: -9, ease: "none", scrollTrigger: over });
+      gsap.fromTo(".webgl-dim", { opacity: 0 }, { opacity: 0.8, ease: "sine.in", scrollTrigger: over });
+      gsap.fromTo(".desk-finale h2, .desk-finale .btn", { yPercent: 0 }, { yPercent: -60, ease: "power1.in", stagger: 0.05, scrollTrigger: over });
+
+      // hide the canvas, and stop drawing it, once the opaque story and Toasted TV cover it
       ScrollTrigger.create({
-        trigger: ".drop",
+        trigger: ".tstory",
         start: "top top",
-        onEnter: () => gsap.set(".webgl", { visibility: "hidden" }),
-        onLeaveBack: () => gsap.set(".webgl", { visibility: "visible" }),
+        onEnter: () => {
+          gsap.set(".webgl", { visibility: "hidden" });
+          window.dispatchEvent(new Event("scene:pause"));
+        },
+        onLeaveBack: () => {
+          gsap.set(".webgl", { visibility: "visible" });
+          window.dispatchEvent(new Event("scene:resume"));
+        },
       });
     }, root);
 
@@ -347,19 +349,6 @@ export default function Site() {
     lenisRef.current?.scrollTo(sel, { duration: 2.2 });
   };
 
-  /* ---------- 3D-ish tilt on product shots ---------- */
-  const tilt = (e) => {
-    const el = e.currentTarget.querySelector(".shot-tilt");
-    if (!el) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - 0.5;
-    const y = (e.clientY - r.top) / r.height - 0.5;
-    gsap.to(el, { rotateY: x * 22, rotateX: -y * 22, duration: 0.5, ease: "power2.out" });
-  };
-  const untilt = (e) => {
-    const el = e.currentTarget.querySelector(".shot-tilt");
-    if (el) gsap.to(el, { rotateY: 0, rotateX: 0, duration: 0.9, ease: "elastic.out(1, 0.5)" });
-  };
 
   return (
     <div ref={root} id="site-root">
@@ -374,7 +363,7 @@ export default function Site() {
       <OrderSheet />
 
       {/* ---------- WebGL ---------- */}
-      <div className="webgl" aria-hidden="true"><Scene /></div>
+      <div className="webgl" aria-hidden="true"><Scene /><div className="webgl-dim" /></div>
 
       {/* Header: a free-standing 3D logo on the left, a square link box in the middle,
           a square order box on the right. The boxes are styled like printed packaging:
@@ -396,7 +385,7 @@ export default function Site() {
         <nav className="navbox nav-links" aria-label="Sections">
           <a href="#story" onClick={jump("#story")} data-cursor><span>Ritual</span></a>
           <a href="#dive" onClick={jump("#dive")} data-cursor><span>Dive in</span></a>
-          <a href="#drop" onClick={jump("#drop")} data-cursor><span>The drop</span></a>
+          <a href="#reels" onClick={jump("#reels")} data-cursor><span>Toasted TV</span></a>
           <span className="bar-burn" aria-hidden="true"><b /><i /></span>
         </nav>
 
@@ -425,7 +414,7 @@ export default function Site() {
           <div className="hero-inner">
             {/* right of David: a ticket for the drop, on cotton paper, with a round postage
                 stamp in the corner (components/HeroTicket.jsx) */}
-            <HeroTicket onShop={() => lenisRef.current?.scrollTo("#drop", { duration: 2.2 })} />
+            <HeroTicket onShop={() => focusProduct(0)} />
             <a className="hero-scroll fade" href="#story" onClick={jump("#story")} aria-label="Scroll down">
               <span>Scroll</span>
               <i aria-hidden="true" />
@@ -506,109 +495,34 @@ export default function Site() {
             <div className="desk-finale">
               <p className="eyebrow">That&apos;s the setup</p>
               <h2>Your sesh is<br /><span className="outline">missing something.</span></h2>
-              <a className="btn btn-hot" href="#drop" onClick={jump("#drop")} data-cursor>See the drop</a>
+              <a className="btn btn-hot" href="#reels" onClick={jump("#reels")} data-cursor>Watch Toasted TV</a>
             </div>
           </div>
         </section>
 
         <div className="desk-tip" aria-hidden="true"><b /><span /></div>
 
-        {/* ---------- The drop (horizontal) ---------- */}
-        <section className="drop" id="drop" style={{ height: `${100 + DROP_SLIDE + DROP_BURN}vh` }}>
+        {/* ---------- The story of Toasted: a paper poster scrolls up behind a glass joint, and a
+            glass hand reaches in for it (components/story/StoryGlass.jsx) ---------- */}
+        <section className="tstory" id="story-of-toasted" ref={storyRef} style={{ height: `${100 + STORY_LEN}vh` }}>
+          <WallBurn color={STORY_RED} />
           <div className="sticky">
-            <div className="drop-track">
-              <div className="panel panel-intro">
-                <p className="eyebrow">The drop</p>
-                <h2>Five pieces.<br /><span className="outline">Zero filler.</span></h2>
-                <p className="panel-intro-sub">Three packs. Two trays. Keep scrolling →</p>
-              </div>
-
-              {/* the story of Toasted, on the same page, before the pieces */}
-              <div className="panel panel-story">
-                <div className="story-head">
-                  <p className="rise eyebrow">The story of Toasted</p>
-                  <h2 className="rise">
-                    Two friends.
-                    <br />
-                    One city.
-                    <span className="outline">Zero boring.</span>
-                  </h2>
-                  <blockquote className="rise story-quote">
-                    “As they lit up their hand-rolled masterpieces, the people of the city knew they were not just
-                    smoking, but representing themselves.”
-                  </blockquote>
-                </div>
-                <div className="rise story-card">
-                  <span className="story-sign" aria-hidden="true">
-                    <small>बृहन्मुंबई महानगरपालिका</small>
-                    मुंबई
-                  </span>
-                  <ol className="story-beats">
-                    <li>
-                      <b>01 — The itch</b>
-                      <p>
-                        In the heart of Mumbai, two friends grew weary of the mundane and unimaginative smoking
-                        accessories that flooded the market. Determined to break free from the ordinary and embrace
-                        their creativity, they set out to build their very own rolling paper and smoking accessories
-                        brand, christened <em>“Toasted”</em>.
-                      </p>
-                    </li>
-                    <li>
-                      <b>02 — The craft</b>
-                      <p>
-                        Each design is carefully crafted to mirror the city&apos;s diverse and dynamic culture: a
-                        testament to local artistry and innovation. Homegrown, culture-driven and visually loud, it
-                        spread like wildfire among their peers, who embraced Toasted as a symbol of self-expression
-                        and individuality, and vouch for it all day.
-                      </p>
-                    </li>
-                    <li>
-                      <b>03 — The movement</b>
-                      <p>
-                        Not just smoking: people representing themselves in their own unique way. A movement that
-                        celebrates the rich tapestry of their urban identity.
-                      </p>
-                    </li>
-                  </ol>
-                  <p className="story-sticker">
-                    Come get <span>Toasted</span> with us!
-                  </p>
-                </div>
-              </div>
-
-              {products.map((p, i) => (
-                <article
-                  className="panel"
-                  key={p.slug}
-                  style={{ "--bg": p.theme.bg, "--ink": p.theme.ink, "--accent": p.theme.accent, "--ghost": p.theme.ghost }}
-                  onPointerMove={tilt}
-                  onPointerLeave={untilt}
-                >
-                  <div className="ghost" aria-hidden="true">{p.name} {p.name2}</div>
-                  <div className="panel-media">
-                    <div className="shot">
-                      <div className="shot-tilt">
-                        <img src={`/products/${p.slug}.jpg`} alt={`${p.name} ${p.name2} by Toasted`} loading="lazy" />
-                        <span className="sticker">from ₹{packPrice(p, 1)}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="panel-copy">
-                    <span className="rise panel-n">{String(i + 1).padStart(2, "0")} — {p.kind}</span>
-                    <h2 className="rise">
-                      {p.name}
-                      <span className="outline">{p.name2}</span>
-                    </h2>
-                    <p className="rise includes">{p.includes}</p>
-                    <p className="rise quality">{p.quality}</p>
-                    <p className="rise blurb">{p.blurb}</p>
-                    <div className="rise buy">
-                      <PackBuy product={p} size={sizeOf(p.slug)} onSize={pickSize(p.slug)} tone="panel" />
-                    </div>
-                  </div>
-                </article>
+            <StoryGlass section={storyRef} />
+            <div className="sr-only">
+              <h2>The story of Toasted</h2>
+              <p>{STORY.big.join(" ")}</p>
+              {STORY.beats.map(([t, b]) => (
+                <p key={t}><b>{t}.</b> {b}</p>
               ))}
+              <p>{STORY.tag}!</p>
             </div>
+          </div>
+        </section>
+
+        {/* ---------- Toasted TV: the two reels (components/ReelsTV.jsx) ---------- */}
+        <section className="reels" id="reels" style={{ height: `${100 + REELS_HOLD}vh` }}>
+          <div className="sticky">
+            <ReelsTV />
           </div>
         </section>
 

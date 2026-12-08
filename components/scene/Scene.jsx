@@ -656,6 +656,23 @@ function AfterIntro({ children }) {
   return on ? children : null;
 }
 
+// Once the story and the drop cover the canvas there is nothing to draw: the page says when
+// (Site.jsx, "scene:pause" / "scene:resume") and the render loop stops until it is seen again.
+function Pause() {
+  const setFrameloop = useThree((s) => s.setFrameloop);
+  useEffect(() => {
+    const off = () => setFrameloop("never");
+    const on = () => setFrameloop("always");
+    window.addEventListener("scene:pause", off);
+    window.addEventListener("scene:resume", on);
+    return () => {
+      window.removeEventListener("scene:pause", off);
+      window.removeEventListener("scene:resume", on);
+    };
+  }, [setFrameloop]);
+  return null;
+}
+
 export default function Scene() {
   // Pointer events come from the whole page, not just the canvas, because the page's
   // sections sit on top of it. Desk.jsx ignores events aimed at the page's own buttons.
@@ -682,6 +699,7 @@ export default function Scene() {
       </AfterIntro>
       <SmokeVeil />
       <ReadySignal />
+      <Pause />
       <RoomFX />
     </Canvas>
   );
