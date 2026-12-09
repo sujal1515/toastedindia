@@ -1,0 +1,441 @@
+"use client";
+
+// The hero's David, made of dust: a few hundred thousand grains, each one standing on the bust at
+// its true place and depth (the volume map, public/hero/david-normal.webp) and taking its colour
+// from the exact pixel of the poster under it (public/hero/david-chrome.webp), so every curl, lid
+// and lip comes through. Looking straight on he is the poster; as he turns his depth shows.
+//   - entrance: when the age gate clears, the grains swirl in out of a vortex as coral and gold
+//     embers and settle into stone, from his chest up
+//   - the pointer sweeps him like dust: where it passes through him the grains are carried along
+//     its stroke and pushed aside, coast with no gravity, drift, and float back to their places
+//     over a few seconds (on touch screens, a finger dragged across him does the same)
+//   - scroll: as the hero scrolls off he comes undone in ribbons, crown first: a glowing ember edge
+//     runs through him and the ribbons curl away round a vortex above him, rising weightless into
+//     violet dust, with gold sparks, twinkling out (scrolling back puts him together again)
+//   - he turns to look at the pointer, with a slow idle sway, and the grains shimmer faintly
+// Behind him a soft coral glow and his shadow lift him off the smoke. He is pinned to the screen
+// (lib/heroLayout.js), like the speech bubble.
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { useTexture } from "@react-three/drei";
+import * as THREE from "three";
+import { scroll, ease } from "@/lib/store";
+import { heroLayout, DAVID_RATIO } from "@/lib/heroLayout";
+import { LOW } from "@/lib/device";
+
+const DZ = 9; // distance in front of the camera: behind the logo
+const DEPTH = 0.2323 * 0.8; // his depth, as a fraction of the bust's height
+const COUNT = LOW ? 220000 : 420000;
+const ENTER = 3.4; // seconds the grains take to come together
+const FLOW_W = 96, FLOW_H = 128; // the dust's flow field over him (see flowFrag)
+
+// Where the grains go: an even scatter (jittered grid) over the inside of his outline, read from
+// the poster's alpha at half size, then shuffled, so that any first share of them is still an even
+// scatter over all of him (only as many are drawn as the screen has pixels for him). Returns their
+// uvs and four randoms each, and how much of the picture he covers.
+function scatter(img, count) {
+  const w = Math.round(img.width / 2), h = Math.round(img.height / 2);
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, w, h);
+  const a = g.getImageData(0, 0, w, h).data;
+  let inside = 0;
+  for (let i = 3; i < a.length; i += 4) if (a[i] > 127) inside++;
+  const cover = inside / (w * h);
+  const step = Math.sqrt((w * h * cover) / count);
+  const uv = new Float32Array(count * 2), rnd = new Float32Array(count * 4), pos = new Float32Array(count * 3);
+  let n = 0, seed = 11;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let y = 0; y < h && n < count; y += step) for (let x = 0; x < w && n < count; x += step) {
+    const px = Math.min(w - 1, x + r() * step), py = Math.min(h - 1, y + r() * step);
+    if (a[(Math.floor(py) * w + Math.floor(px)) * 4 + 3] < 128) continue;
+    uv[n * 2] = px / w; uv[n * 2 + 1] = py / h;
+    pos[n * 3] = px / w - 0.5; pos[n * 3 + 1] = 0.5 - py / h;
+    for (let k = 0; k < 4; k++) rnd[n * 4 + k] = r();
+    n++;
+  }
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    for (const [arr, k] of [[uv, 2], [rnd, 4], [pos, 3]]) for (let q = 0; q < k; q++) {
+      const t = arr[i * k + q]; arr[i * k + q] = arr[j * k + q]; arr[j * k + q] = t;
+    }
+  }
+  return { n, uv: uv.subarray(0, n * 2), rnd: rnd.subarray(0, n * 4), pos: pos.subarray(0, n * 3), cover };
+}
+
+const vert = /* glsl */ `
+  attribute vec2 aUv;
+  attribute vec4 aRnd;
+  uniform sampler2D uMap;
+  uniform sampler2D uNrm;
+  uniform float uDepth;
+  uniform float uDist;
+  uniform float uIntro;
+  uniform float uLeave;
+  uniform float uTime;
+  uniform float uSize;
+  uniform mat3 uRot;
+  uniform vec2 uPtr;
+  uniform float uAspect;
+  uniform sampler2D uFlow; // how far the pointer has pushed the dust here (xy), and how fast (zw)
+  varying vec4 vCol;
+
+  vec2 rot2(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vnoise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+  }
+
+  void main(){
+    vec2 uv = vec2(aUv.x, 1.0 - aUv.y); // textures are flipped
+    vec4 c = texture2D(uMap, uv);
+    vec3 nb = texture2D(uNrm, uv).rgb;
+    vec3 target = vec3(position.xy, nb.b * uDepth);
+    // a faint shimmer, so he is never quite still
+    target.z += sin(uTime * 1.3 + aRnd.x * 40.0) * 0.0015;
+
+    // the grains are lit a touch by the key light, which drifts with the pointer
+    vec3 n = normalize(uRot * vec3(nb.xy * 2.0 - 1.0, 0.75));
+    vec3 Lk = normalize(vec3(-0.55 + uPtr.x * 0.5, 0.55 + uPtr.y * 0.35, 0.75));
+    vec3 col = c.rgb * (0.9 + 0.2 * max(dot(n, Lk), 0.0));
+    col *= 0.94 + 0.12 * sin(uTime * 2.1 + aRnd.y * 30.0) * aRnd.z;
+
+    // --- coming together: out of a vortex, chest first ---
+    float delay = aRnd.x * 0.45 + (1.0 - aUv.y) * 0.75;
+    float p = clamp(uIntro * 2.2 - delay, 0.0, 1.0);
+    float pe = 1.0 - pow(1.0 - p, 3.0);
+    float a0 = aRnd.y * 6.2832, r0 = 0.55 + aRnd.w * 0.75;
+    vec3 start = vec3(cos(a0) * r0 * 0.85, sin(a0) * r0 + 0.05, (aRnd.z - 0.5) * 0.9);
+    vec3 pos = mix(start, target, pe);
+    pos.xy = rot2(pos.xy - vec2(0.0, 0.05), (1.0 - pe) * (2.6 + aRnd.z * 1.6)) + vec2(0.0, 0.05);
+    vec3 ember = mix(vec3(1.0, 0.3, 0.3), vec3(1.0, 0.78, 0.25), aRnd.w);
+    col = mix(ember, col, smoothstep(0.6, 1.0, pe));
+    float alpha = c.a * smoothstep(0.0, 0.2, p) * mix(0.85, 1.0, pe);
+    float size = 1.0 + (1.0 - pe) * 1.3;
+
+    // --- coming undone: in ribbons, crown first, curling away round a vortex above him ---
+    // the ribbons are bands of a smooth noise across him, each with its own moment and curl
+    float band = vnoise(aUv * vec2(3.0, 7.0) + 2.0);
+    float order = aUv.y * 0.5 + band * 0.38 + aRnd.z * 0.12;
+    float lv = clamp((uLeave * 1.9 - order - 0.08) / 0.82, 0.0, 1.0);
+    float spark = step(0.94, aRnd.w);
+    if (lv > 0.0) {
+      float e1 = lv * lv * (3.0 - 2.0 * lv);
+      vec2 eye = vec2(0.3, 0.42);
+      vec2 qi = vec2(pos.x * uAspect, pos.y);
+      vec2 rel = rot2(qi - eye, -e1 * (2.2 + band * 2.2 + aRnd.y * 0.7));
+      qi = eye + rel * (1.0 + e1 * (0.3 + band * 0.6 + spark * 0.6));
+      qi.y += e1 * e1 * 0.45;                                // weightless, rising
+      qi.x += sin(lv * 5.0 + band * 12.0) * 0.05 * lv;       // the ribbons wave as they go
+      pos.xy = vec2(qi.x / uAspect, qi.y);
+      pos.z += (aRnd.x - 0.5) * e1 * 0.9 + (band - 0.5) * e1 * 0.5;
+    }
+    // a glowing ember edge runs through him where he comes undone
+    float front = smoothstep(0.0, 0.025, lv) * (1.0 - smoothstep(0.025, 0.11, lv));
+    col = mix(col, vec3(1.0, 0.7, 0.45), front * 0.9);
+    size *= 1.0 + front * 0.5;
+    // then violet dust, and a few gold sparks
+    col = mix(col, mix(vec3(0.58, 0.48, 1.0), vec3(0.86, 0.8, 1.0), band), smoothstep(0.2, 0.7, lv) * (1.0 - spark));
+    col = mix(col, mix(vec3(1.0, 0.45, 0.3), vec3(1.0, 0.86, 0.45), aRnd.x), spark * smoothstep(0.05, 0.25, lv));
+    // twinkling out
+    float tw = 0.55 + 0.45 * sin(uTime * (5.0 + aRnd.w * 9.0) + aRnd.x * 40.0);
+    alpha *= mix(1.0, tw, smoothstep(0.35, 0.8, lv));
+    alpha *= 1.0 - smoothstep(0.72, 1.0, lv);
+    size *= 1.0 + lv * 0.4 + spark * smoothstep(0.05, 0.3, lv) * 1.4;
+
+    // --- swept like dust: one look into the flow field the pointer stirs up ---
+    vec2 fl = texture2D(uFlow, uv).xy;
+    float sw = length(fl);
+    // each grain is carried its own share of the way, and scattered a little to the side
+    vec2 dd = fl * (0.55 + aRnd.y * 0.9) + vec2(-fl.y, fl.x) * (aRnd.z - 0.5) * 1.1;
+    vec3 sweep = vec3(dd, sw * (aRnd.x - 0.3) * 1.4);
+    // while it's adrift it wanders a little, weightless
+    sweep.xy += vec2(sin(uTime * 0.9 + aRnd.x * 20.0), cos(uTime * 0.7 + aRnd.y * 20.0)) * min(sw, 0.12) * 0.35;
+    sweep *= pe * (1.0 - lv);
+    pos.xy += vec2(sweep.x / uAspect, sweep.y);
+    pos.z += sweep.z;
+    // dust catching the light as it's stirred up
+    col = mix(col, vec3(1.0, 0.9, 0.78), min(sw * 2.5, 0.45) * pe * (1.0 - lv));
+    // where the frame cuts his chest he thins out into dust, so he stands on his own as he rises
+    alpha *= smoothstep(1.0, 0.92, aUv.y + (aRnd.w - 0.5) * 0.05);
+
+    vCol = vec4(col, alpha);
+    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+    // cancel the perspective swelling of the parts nearer the camera, so straight on he
+    // matches the poster exactly; turning him still shows his depth
+    mv.xy *= -mv.z / uDist;
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = alpha < 0.01 ? 0.0 : uSize * size;
+  }
+`;
+
+const frag = /* glsl */ `
+  varying vec4 vCol;
+  void main(){
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    float a = vCol.a * (1.0 - smoothstep(0.55, 1.0, d));
+    if (a < 0.02) discard;
+    gl_FragColor = vec4(vCol.rgb, a);
+  }
+`;
+
+// The dust's flow field: a small texture laid over him, holding how far the pointer has pushed the
+// dust at each spot (xy, in units of his height) and how fast it's moving (zw). Each frame the
+// pointer's latest stroke gives the dust near it a shove along the stroke; then, with no gravity,
+// it coasts, slows, and a soft pull floats it back home over a few seconds. The grains each read
+// it once (one texture look per grain, which keeps it cheap on phones and laptops).
+const flowVert = /* glsl */ `
+  varying vec2 vUv;
+  void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+const flowFrag = /* glsl */ `
+  uniform sampler2D uPrev;
+  uniform vec2 uA;      // the stroke this frame, from A to B (his uv, y up)
+  uniform vec2 uB;
+  uniform vec2 uVel;    // its velocity (his heights per second)
+  uniform float uOn;    // 1 if the pointer moved over him this frame
+  uniform float uDt;
+  uniform float uAspect;
+  varying vec2 vUv;
+  void main(){
+    vec4 s = texture2D(uPrev, vUv);
+    vec2 disp = s.xy, vel = s.zw;
+    vec2 p = vec2(vUv.x * uAspect, vUv.y), a = vec2(uA.x * uAspect, uA.y), b = vec2(uB.x * uAspect, uB.y);
+    vec2 ab = b - a;
+    float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+    float fall = 1.0 - smoothstep(0.0, 0.085, length(p - a - ab * h));
+    vel += uVel * fall * fall * uOn * 0.4;
+    float vl = length(vel);
+    if (vl > 1.6) vel *= 1.6 / vl;
+    vel *= exp(-uDt * 1.8);      // drag: it slows as it coasts
+    vel -= disp * uDt * 1.3;     // and floats home, unhurried
+    disp += vel * uDt;
+    float dl = length(disp);
+    if (dl > 0.35) disp *= 0.35 / dl;
+    gl_FragColor = vec4(disp, vel);
+  }
+`;
+
+// a soft coral glow behind him, breathing, with his shadow on the smoke. Purely radial, and it
+// reaches zero well inside its plane, so it never shows the plane's edges.
+const backFrag = /* glsl */ `
+  uniform float uShow;
+  uniform float uTime;
+  uniform sampler2D uMap;
+  uniform vec2 uShadow;
+  varying vec2 vUv;
+  void main(){
+    vec2 d = (vUv - vec2(0.5, 0.56)) * vec2(1.0, 1.15);
+    float r = length(d) / 0.46;
+    float glow = pow(max(0.0, 1.0 - r * r), 2.2) * (0.85 + 0.15 * sin(uTime * 1.3));
+    vec3 col = mix(vec3(0.42, 0.2, 0.62), vec3(0.95, 0.42, 0.45), glow);
+    float ga = glow * 0.26;
+    vec2 su = (vUv - 0.5) * 1.14 + 0.5 - uShadow;
+    float inside = step(0.0, su.x) * step(su.x, 1.0) * step(0.0, su.y) * step(su.y, 1.0);
+    float sh = texture2D(uMap, su, 4.0).a * inside * smoothstep(0.02, 0.2, su.y) * 0.5;
+    col = mix(col, vec3(0.03, 0.02, 0.07), sh / max(ga + sh, 0.001));
+    gl_FragColor = vec4(col, max(ga, sh) * uShow);
+  }
+`;
+const backVert = /* glsl */ `
+  varying vec2 vUv;
+  void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+`;
+
+export function HeroParticles() {
+  const { camera, size, gl } = useThree();
+  const [map, nrm] = useTexture(["/hero/david-chrome.webp", "/hero/david-normal.webp"]);
+  map.colorSpace = THREE.NoColorSpace;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  nrm.colorSpace = THREE.NoColorSpace;
+
+  const pts = useRef();
+  const back = useRef();
+  const look = useRef({ x: 0, y: 0 });
+  const born = useRef(-1);
+  // the pointer as the page sees it (mouse, pen, or a finger dragged across the screen), and the
+  // strokes recorded from it
+  const ptr = useRef({ x: 0, y: 0, seen: false, fresh: false });
+  const trail = useRef({ last: null });
+  useEffect(() => {
+    const at = (x, y, start) => {
+      const p = ptr.current;
+      p.x = x; p.y = y; p.seen = true; p.fresh = true;
+      if (start) trail.current.last = null; // a new touch: no stroke from where the last one ended
+    };
+    const move = (e) => at(e.clientX, e.clientY, false);
+    const touch = (e) => { const t0 = e.touches[0]; if (t0) at(t0.clientX, t0.clientY, e.type === "touchstart"); };
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("touchstart", touch, { passive: true });
+    window.addEventListener("touchmove", touch, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("touchstart", touch);
+      window.removeEventListener("touchmove", touch);
+    };
+  }, []);
+  const tmp = useMemo(() => new THREE.Vector3(), []);
+  const q = useMemo(() => new THREE.Quaternion(), []);
+  const euler = useMemo(() => new THREE.Euler(), []);
+  const m4 = useMemo(() => new THREE.Matrix4(), []);
+
+  const grains = useMemo(() => scatter(map.image, COUNT), [map]);
+  const geometry = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(grains.pos, 3));
+    g.setAttribute("aUv", new THREE.BufferAttribute(grains.uv, 2));
+    g.setAttribute("aRnd", new THREE.BufferAttribute(grains.rnd, 4));
+    return g;
+  }, [grains]);
+
+  const uniforms = useMemo(
+    () => ({
+      uMap: { value: map },
+      uNrm: { value: nrm },
+      uDepth: { value: DEPTH },
+      uDist: { value: DZ },
+      uIntro: { value: 0 },
+      uLeave: { value: 0 },
+      uTime: { value: 0 },
+      uSize: { value: 2 },
+      uRot: { value: new THREE.Matrix3() },
+      uPtr: { value: new THREE.Vector2() },
+      uAspect: { value: DAVID_RATIO },
+      uFlow: { value: null },
+    }),
+    [map, nrm]
+  );
+  const material = useMemo(
+    () => new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms, transparent: true, depthWrite: false }),
+    [uniforms]
+  );
+  const backUniforms = useMemo(() => ({ uShow: { value: 0 }, uTime: { value: 0 }, uMap: { value: map }, uShadow: { value: new THREE.Vector2(0.05, -0.02) } }), [map]);
+  const backMaterial = useMemo(
+    () => new THREE.ShaderMaterial({ vertexShader: backVert, fragmentShader: backFrag, uniforms: backUniforms, transparent: true, depthWrite: false }),
+    [backUniforms]
+  );
+  // the flow field: two small half-float targets, drawn back and forth (if this GPU can't draw
+  // into half floats, the field just stays still and he can't be swept)
+
+  const flow = useMemo(() => {
+    const ok = gl.capabilities.isWebGL2 && (gl.extensions.has("EXT_color_buffer_float") || gl.extensions.has("EXT_color_buffer_half_float"));
+    const mk = () => new THREE.WebGLRenderTarget(FLOW_W, FLOW_H, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false });
+    const u = { uPrev: { value: null }, uA: { value: new THREE.Vector2() }, uB: { value: new THREE.Vector2() }, uVel: { value: new THREE.Vector2() }, uOn: { value: 0 }, uDt: { value: 0.016 }, uAspect: { value: DAVID_RATIO } };
+    const mat = new THREE.ShaderMaterial({ vertexShader: flowVert, fragmentShader: flowFrag, uniforms: u, depthTest: false, depthWrite: false });
+    const scene = new THREE.Scene();
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+    return { ok, rt: ok ? [mk(), mk()] : null, u, mat, scene, cam: new THREE.Camera(), i: 0 };
+  }, [gl]);
+  useEffect(() => () => {
+    flow.mat.dispose();
+    flow.rt?.forEach((r) => r.dispose());
+  }, [flow]);
+  useEffect(() => () => (geometry.dispose(), material.dispose(), backMaterial.dispose()), [geometry, material, backMaterial]);
+
+  useFrame((state, dt) => {
+    const t = state.clock.elapsedTime;
+    const W = size.width;
+    const H = size.height;
+    const vh = 2 * DZ * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const k = vh / H; // world units per CSS px at this depth
+    const L = heroLayout(W, H);
+    const leave = scroll.heroLeave;
+    // the entrance runs on its own clock from the moment the gate clears
+    if (born.current < 0 && scroll.intro > 0.001) born.current = t;
+    const intro = born.current < 0 ? 0 : Math.min(1, (t - born.current) / ENTER);
+    const settled = ease(intro);
+
+    // he turns to look at the pointer, with a slow idle sway
+    const lk = look.current;
+    const f = 1 - Math.exp(-dt * 3);
+    lk.x += (scroll.mouse.x - lk.x) * f;
+    lk.y += (scroll.mouse.y - lk.y) * f;
+    const yaw = lk.x * 0.42 + Math.sin(t * 0.33) * 0.13 + (1 - settled) * 0.5;
+    const pitch = -lk.y * 0.17 + Math.sin(t * 0.27) * 0.045;
+    euler.set(pitch, yaw, 0, "YXZ");
+    q.setFromEuler(euler);
+
+    // pinned to his box, rising out with the page as the hero scrolls (a little slower than it,
+    // so there's time to watch him blow away)
+    const cx = (L.left + L.bw / 2 - W / 2) * k;
+    const cy = (H / 2 - (L.top + L.bh / 2)) * k + leave * vh * 0.7 + Math.sin(t * 0.8) * 0.006 * L.bh * k;
+    tmp.set(cx, cy, -DZ).applyQuaternion(camera.quaternion).add(camera.position);
+    const m = pts.current;
+    m.position.copy(tmp);
+    m.quaternion.copy(camera.quaternion).multiply(q);
+    m.scale.set(L.bw * k, L.bh * k, L.bh * k);
+    m.visible = leave < 0.999 && intro > 0;
+
+    tmp.set(cx, cy, -DZ - 0.6).applyQuaternion(camera.quaternion).add(camera.position);
+    const b = back.current;
+    b.position.copy(tmp);
+    b.quaternion.copy(camera.quaternion);
+    const kb = (DZ + 0.6) / DZ;
+    b.scale.set(L.bw * k * kb * 1.14, L.bh * k * kb * 1.14, 1);
+    b.visible = m.visible;
+    backUniforms.uShow.value = Math.min(1, Math.max(0, intro * 1.6 - 0.5)) * (1 - Math.min(1, leave * 1.6));
+
+    // a couple of grains per pixel of him on this screen (more would only pile up on the same
+    // pixels), each sized by how many are drawn
+    const dpr = state.gl.getPixelRatio();
+    const px = L.bw * L.bh * dpr * dpr * grains.cover;
+    const used = Math.min(grains.n, Math.max(30000, Math.round(px * 1.8)));
+    geometry.setDrawRange(0, used);
+    // (sized so the grains overlap about two and a half deep: a closed surface that's still grain)
+    uniforms.uSize.value = Math.max(1.0, Math.sqrt((px * 2.6) / used));
+    uniforms.uTime.value = t;
+    backUniforms.uTime.value = t;
+    uniforms.uIntro.value = intro;
+    uniforms.uLeave.value = leave;
+    uniforms.uRot.value.setFromMatrix4(m4.makeRotationFromQuaternion(q));
+    uniforms.uPtr.value.set(lk.x, lk.y);
+
+    // the pointer's stroke across him this frame (in his uv, y up), stirred into the flow field
+    const fu = flow.u;
+    fu.uOn.value = 0;
+    fu.uDt.value = Math.min(dt, 1 / 20);
+    const p = ptr.current;
+    if (p.fresh) {
+      p.fresh = false;
+      const top = L.top - leave * 0.7 * H;
+      const U = (p.x - L.left) / L.bw, V = 1 - (p.y - top) / L.bh;
+      const tr = trail.current;
+      const last = tr.last;
+      if (last && intro > 0.6 && leave < 0.5) {
+        const near = (u, v) => u > -0.2 && u < 1.2 && v > -0.1 && v < 1.1;
+        if (near(U, V) || near(last.u, last.v)) {
+          const k = 1 / Math.max(t - last.t, 1 / 60);
+          fu.uA.value.set(last.u, last.v);
+          fu.uB.value.set(U, V);
+          fu.uVel.value.set((U - last.u) * DAVID_RATIO * k, (V - last.v) * k);
+          if (fu.uVel.value.length() > 4) fu.uVel.value.setLength(4);
+          fu.uOn.value = 1;
+        }
+      }
+      tr.last = { u: U, v: V, t };
+    }
+    if (flow.ok) {
+      const src = flow.rt[flow.i], dst = flow.rt[1 - flow.i];
+      fu.uPrev.value = src.texture;
+      const prev = state.gl.getRenderTarget();
+      state.gl.setRenderTarget(dst);
+      state.gl.render(flow.scene, flow.cam);
+      state.gl.setRenderTarget(prev);
+      flow.i = 1 - flow.i;
+      uniforms.uFlow.value = dst.texture;
+    }
+    backUniforms.uShadow.value.set(0.055 - lk.x * 0.035, -0.025 - lk.y * 0.015);
+  });
+
+  return (
+    <>
+      <mesh ref={back} material={backMaterial} renderOrder={2}>
+        <planeGeometry args={[1, 1]} />
+      </mesh>
+      <points ref={pts} geometry={geometry} material={material} renderOrder={3} frustumCulled={false} />
+    </>
+  );
+}

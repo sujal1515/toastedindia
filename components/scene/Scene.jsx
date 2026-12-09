@@ -12,7 +12,7 @@ import { LOW } from "@/lib/device";
 import { Lounge, roomCamera } from "./Lounge";
 import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
-import { HeroDavid } from "./HeroDavid";
+import { HeroParticles } from "./HeroParticles";
 import { Booklet, PACK } from "./Booklet";
 import {
   bgVert, bgFrag, paperVert, paperFrag, smokeVert, smokeFrag, logoVert, logoFrag, veilVert, veilFrag,
@@ -692,7 +692,7 @@ export default function Scene() {
       <Background />
       <Director />
       <Suspense fallback={null}>
-        <HeroDavid />
+        <HeroParticles />
       </Suspense>
       <AfterIntro>
         <Lounge />

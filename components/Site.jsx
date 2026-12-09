@@ -423,7 +423,7 @@ export default function Site() {
             behind, and on the right a ticket for the drop. */}
         <section className="hero" id="top">
           <h1 className="sr-only">Toasted: rolling papers with a whole personality</h1>
-          {/* David is drawn by the scene (components/scene/HeroDavid.jsx). His bubble lives here. */}
+          {/* David is drawn by the scene (components/scene/HeroParticles.jsx). His bubble lives here. */}
           <SpeechBubble />
           <div className="hero-inner">
             {/* right of David: a ticket for the drop, on cotton paper, with a round postage
