@@ -23,8 +23,9 @@ import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
 
 // Toasted TV's scroll length, in screen heights x 100: it holds on the two reels while you watch
-// (components/ReelsTV.jsx), then while it burns away
-const REELS_WATCH = 120;
+// (components/ReelsTV.jsx; the first, then the edge sweeping up to the second, then the second),
+// then while it burns away
+const REELS_WATCH = 220;
 const REELS_BURN = 160;
 const REELS_HOLD = REELS_WATCH + REELS_BURN;
 // the story of Toasted: the poster scrolls up behind the glass joint over this many screens
@@ -221,24 +222,24 @@ export default function Site() {
         },
       });
 
-      // Toasted TV comes on: as it rises, the two lines of the name rise out of their masks and
-      // each reel opens upward out of nothing, its picture settling from a slight zoom; the rest
-      // fades in after
+      // Toasted TV comes on: as it rises, the first reel fills its column from the bottom up. While
+      // it holds, one edge sweeps up between the two: the first is cut away from below as the
+      // second comes up under it. Where it is gets passed to the reels (which is on, which plays)
       const tv = document.querySelector(".reels");
       const tvTop = () => tv.getBoundingClientRect().top + window.scrollY;
       const held = () => tv.offsetHeight - window.innerHeight;
       const watchLen = () => held() * REELS_WATCH / REELS_HOLD;
       const tvIn = { trigger: ".reels", start: "top bottom", end: "top top", scrub: 0.6 };
       gsap.timeline({ scrollTrigger: tvIn })
-        .fromTo(".tv-line > span", { yPercent: 110 }, { yPercent: 0, ease: "power3.out", stagger: 0.12 }, 0.25)
-        .fromTo(
-          ".reel-in",
-          { yPercent: 14, clipPath: "inset(100% 0% 0% 0% round 18px)" },
-          { yPercent: 0, clipPath: "inset(-30% -30% -30% -30% round 18px)", ease: "power3.out", stagger: 0.14 },
-          0.05,
-        )
-        .fromTo(".reel-in video", { scale: 1.3 }, { scale: 1, ease: "power2.out", stagger: 0.14 }, 0.05)
-        .fromTo(".tv-eyebrow, .tv-sub, .tv-list li, .tv-sound, .reel figcaption, .tv-keys", { opacity: 0, y: 24 }, { opacity: 1, y: 0, stagger: 0.04, ease: "power2.out" }, 0.45);
+        .fromTo(".rv-1 .rv-media", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", ease: "power2.out", duration: 0.6 }, 0.4)
+        .fromTo(".rv-meta", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3 }, 0.7);
+      const tvAt = (self) => window.dispatchEvent(new CustomEvent("reels:progress", { detail: self.progress }));
+      gsap.timeline({
+        scrollTrigger: { start: () => tvTop(), end: () => tvTop() + watchLen(), scrub: 0.4, onUpdate: tvAt, onRefresh: tvAt },
+      })
+        .fromTo(".rv-1 .rv-media", { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 100% 0%)", ease: "none", duration: 0.28, immediateRender: false }, 0.36)
+        .fromTo(".rv-2 .rv-media", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", ease: "none", duration: 0.28 }, 0.36)
+        .set({}, {}, 1);
       // then the burn, while it still holds; then it scrolls away and the footer comes up through
       // the smoke (once it has burnt, what's behind the smoke is left dark, and the reels stop)
       const setBurn = (b, o) => {
@@ -343,6 +344,19 @@ export default function Site() {
   };
 
 
+
+  // the 01 / 02 under Toasted TV: scroll to that reel (components/ReelsTV.jsx)
+  useEffect(() => {
+    const go = (e) => {
+      const tv = document.querySelector(".reels");
+      if (!tv) return;
+      const top = tv.getBoundingClientRect().top + window.scrollY;
+      const watch = ((tv.offsetHeight - window.innerHeight) * REELS_WATCH) / REELS_HOLD;
+      lenisRef.current?.scrollTo(top + watch * (e.detail ? 0.82 : 0.12), { duration: 1.6 });
+    };
+    window.addEventListener("reels:go", go);
+    return () => window.removeEventListener("reels:go", go);
+  }, []);
 
   const jump = (sel) => (e) => {
     e.preventDefault();
