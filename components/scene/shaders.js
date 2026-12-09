@@ -92,17 +92,14 @@ export const bgFrag = /* glsl */ `
     vec3 col = mix(uDeep, uMid, smoothstep(0.15, 0.85, f));
     col = mix(col, uHot, smoothstep(0.62, 1.05, f + length(q) * 0.28) * 0.75);
 
-    // a slow vortex of smoke wrapping round a soft glow, with god-rays out of it
+    // a slow vortex of smoke wrapping round a soft glow (no rays out of it: they all met at one
+    // point, which showed as a pinch in the middle)
     vec2 hp = p - uCenter;
     float hr = length(hp);
     vec2 sp = rot(1.1 / (hr + 0.35) + uTime * 0.09) * hp;
     float arms = fbm(sp * 2.6 + q * 1.5);
     float vortex = smoothstep(0.42, 0.9, arms) * smoothstep(1.0, 0.08, hr);
     col += mix(uMid * 1.3, uHot, arms * 0.5) * vortex * 0.16 * uHero;
-    float ang = atan(hp.y, hp.x);
-    float rays = fbm(vec2(cos(ang), sin(ang)) * 2.4 + vec2(uTime * 0.05, hr * 0.6));
-    rays = pow(rays, 3.0) * smoothstep(1.0, 0.12, hr);
-    col += vec3(0.75, 0.62, 1.0) * rays * 0.2 * uHero;
     float core = exp(-hr * hr * 4.2) * (0.85 + 0.15 * sin(uTime * 0.8));
     col += (vec3(0.42, 0.3, 0.95) * 0.5 + vec3(1.0, 0.8, 0.3) * 0.08) * core * uHero;
 

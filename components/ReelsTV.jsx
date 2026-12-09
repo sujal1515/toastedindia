@@ -130,15 +130,12 @@ const SMOKE_FRAG = `
     float f = fbm(p * 1.3 + 2.6 * w);
     vec3 col = mix(deep, mid, smoothstep(0.15, 0.85, f));
     col = mix(col, hot, smoothstep(0.62, 1.05, f + length(q) * 0.28) * 0.75);
-    // its slow vortex round a soft glow, with rays out of it
+    // its slow vortex round a soft glow (no rays: they met at one point and showed as a pinch)
     vec2 hp = p - vec2(-0.1 * uAspect, 0.05);
     float hr = length(hp);
     vec2 sp = rot(1.1 / (hr + 0.35) + uTime * 0.09) * hp;
     float arms = fbm(sp * 2.6 + q * 1.5);
     col += mix(mid * 1.3, hot, arms * 0.5) * smoothstep(0.42, 0.9, arms) * smoothstep(1.0, 0.08, hr) * 0.16;
-    float ang = atan(hp.y, hp.x);
-    float rays = fbm(vec2(cos(ang), sin(ang)) * 2.4 + vec2(uTime * 0.05, hr * 0.6));
-    col += vec3(0.75, 0.62, 1.0) * rays * rays * rays * smoothstep(1.0, 0.12, hr) * 0.2;
     col += vec3(0.29, 0.21, 0.5) * exp(-hr * hr * 4.2) * (0.85 + 0.15 * sin(uTime * 0.8));
     // the poster's halftone dots, a vignette and grain
     vec2 g = vUv * vec2(uAspect, 1.0) * 90.0;
