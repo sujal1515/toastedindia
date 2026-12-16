@@ -1468,3 +1468,11 @@ body { font-synthesis: none; letter-spacing: 0; }
 /* emphasis in running text takes the italic */
 em { font-weight: 600; }
 /* the thinker's story: Archivo SemiBold Italic, with the sign-off in Only Organic */
+
+/* Phones: a frosted blur behind a small label or button over the live 3D has to be worked out
+   again on every frame; a slightly denser tint looks the same for a fraction of the work. */
+@media (max-width: 759px) {
+  .callout > div { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(13, 10, 22, 0.86); }
+  .desk-rail button { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(13, 10, 22, 0.74); }
+  .rv-btn, .rv-tray { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(13, 10, 22, 0.84); }
+}

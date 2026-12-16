@@ -14,7 +14,7 @@
 // in to each product as it shows itself off, and back up and out over the table at the end.
 //   - hover a product and it lifts; click it and the camera flies to it
 //   - drag a focused product to spin it; click a focused pack to fold it shut or open it up
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer, MeshReflectorMaterial, RoundedBox, useTexture } from "@react-three/drei";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
@@ -22,7 +22,7 @@ import * as THREE from "three";
 import { scroll, ease, seg, lerp } from "@/lib/store";
 import { ROOM, DESK, LAYOUT, LIFT, TILT, deskState, focusAmount, activeIndex, requestFocus } from "@/lib/desk";
 import { products } from "@/lib/products";
-import { LOW } from "@/lib/device";
+import { LOW, PHONE } from "@/lib/device";
 import { madeTextures, trayArtTexture, TRAY_INK, grinderTopTexture, glowTexture, clothTexture } from "./deskTextures";
 import {
   tanLeatherTexture, leatherBumpTexture, monsteraTexture, scrollworkTexture, loungeRugTexture, floorboardTexture,
@@ -1358,8 +1358,43 @@ function LoungeLights() {
 /* ------------------------------------------------------------------ */
 /* The lounge                                                           */
 /* ------------------------------------------------------------------ */
+// Phones build the room a piece at a time (the shell and table, then the sofas, the TV and
+// plants, the things on the table, then each product), one piece whenever the thumb is resting,
+// so the page never locks up for seconds while the hero is on screen. Nearing the dive, the rest
+// is built straight away. Bigger screens build it all at once, as before.
+const STAGES = 4 + LAYOUT.length;
+function useStages() {
+  const [n, setN] = useState(PHONE ? 1 : STAGES);
+  const lastScroll = useRef(0);
+  useEffect(() => {
+    if (!PHONE) return;
+    const on = () => (lastScroll.current = performance.now());
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("touchmove", on, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", on);
+      window.removeEventListener("touchmove", on);
+    };
+  }, []);
+  useEffect(() => {
+    if (n >= STAGES) return;
+    let id = 0;
+    const idle = typeof requestIdleCallback === "function";
+    const later = (fn, ms) => (id = idle ? requestIdleCallback(fn, { timeout: ms }) : setTimeout(fn, ms / 4));
+    const tryNext = () => {
+      const close = scroll.story > 0.55 || scroll.dive > 0;
+      if (!close && performance.now() - lastScroll.current < 450) return later(tryNext, 300);
+      startTransition(() => setN((k) => k + 1));
+    };
+    later(tryNext, 600);
+    return () => (idle ? cancelIdleCallback(id) : clearTimeout(id));
+  }, [n]);
+  return n;
+}
+
 export function Lounge() {
   const { gl, scene, camera } = useThree();
+  const stage = useStages();
 
   // live state: is the room on screen, which product is focused
   useFrame(() => {
@@ -1401,7 +1436,7 @@ export function Lounge() {
   const warm = useRef({ i: 0, done: false, wait: 0 });
   useFrame(() => {
     const w = warm.current;
-    if (w.done) return;
+    if (w.done || stage < STAGES) return;
     if (w.wait-- > 0) return;
     const t = madeTextures[w.i];
     if (t) {
@@ -1450,14 +1485,19 @@ export function Lounge() {
         <Shell />
         <CoffeeTable />
         {/* the sofas, round three sides */}
+        {stage > 1 && (<>
         <Sofa width={8.6} seats={3} pillows={["#ff4d4d", "#4b3f85"]} position={[0.2, FLOOR, 5.75]} rotation={[0, Math.PI, 0]} />
         <Sofa width={6.4} seats={2} pillows={["#ffd23f"]} position={[-7.1, FLOOR, 0.2]} rotation={[0, Math.PI / 2, 0]} />
         <Sofa width={6.4} seats={2} pillows={["#4b3f85"]} position={[7.1, FLOOR, -0.4]} rotation={[0, -Math.PI / 2, 0]} />
+        </>)}
+        {stage > 2 && (<>
         <TVSet position={TV_AT} />
         <Monstera seed={3} position={[5.9, FLOOR, -5.4]} />
         <Monstera seed={7} leaves={12} scale={0.9} position={[-6.9, FLOOR, 5.7]} />
         <Monstera seed={11} leaves={10} scale={0.75} position={[-7.4, FLOOR, -5.6]} />
+        </>)}
         {/* on the table */}
+        {stage > 3 && (<>
         <Console position={CONSOLE} rotation={[0, 0.12, 0]} />
         <Controller position={[-0.55, 0, 0.35]} rotation={[0, 0.5, 0]} cable={cable([-0.62, 0.03, 0.2], [CONSOLE[0] - 0.28, 0.07, CONSOLE[2] + 0.42], -0.25)} />
         <Controller
@@ -1475,9 +1515,8 @@ export function Lounge() {
         </Suspense>
         <PowerStrip position={[-1.4, FLOOR + 0.01, 2.4]} rotation={[0, 0.3, 0]} />
         <Haze />
-        {LAYOUT.map((_, i) => (
-          <ProductItem key={i} i={i} />
-        ))}
+        </>)}
+        {LAYOUT.map((_, i) => stage > 4 + i && <ProductItem key={i} i={i} />)}
       </group>
     </>
   );

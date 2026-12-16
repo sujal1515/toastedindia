@@ -417,7 +417,7 @@ export function HeroParticles() {
       }
       tr.last = { u: U, v: V, t };
     }
-    if (flow.ok) {
+    if (flow.ok && m.visible) {
       const src = flow.rt[flow.i], dst = flow.rt[1 - flow.i];
       fu.uPrev.value = src.texture;
       const prev = state.gl.getRenderTarget();

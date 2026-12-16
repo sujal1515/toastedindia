@@ -21,6 +21,7 @@ import { STORY, STORY_RED } from "./story/storyCopy";
 import WallBurn from "./story/WallBurn";
 import { cart, useCart } from "@/lib/cart";
 import { packPrice } from "@/lib/products";
+import { PHONE } from "@/lib/device";
 
 // Toasted TV's scroll length, in screen heights x 100: it holds on the two reels while you watch
 // (components/ReelsTV.jsx; the first, then the edge sweeping up to the second, then the second),
@@ -84,6 +85,11 @@ export default function Site() {
 
     // feature callouts follow the points the 3D scene projects for them
     const labels = gsap.utils.toArray(".callout");
+    // each label's width, measured once: reading it every frame right after moving the labels
+    // made the browser redo the page layout on every frame of the scroll
+    const widths = new Map();
+    const resetWidths = () => widths.clear();
+    window.addEventListener("resize", resetWidths);
     const place = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
@@ -96,7 +102,8 @@ export default function Site() {
         // keep the label on screen: on narrow phones the 3D point can sit near an edge,
         // so slide the label box (not the dot) back inside an 8px margin
         const box = el.lastElementChild;
-        const bw = box.offsetWidth;
+        let bw = widths.get(box);
+        if (!bw) widths.set(box, (bw = box.offsetWidth));
         const left = el.classList.contains("callout-left") ? x - 48 - bw : x + 48;
         const shift = Math.max(0, 8 - left) + Math.min(0, w - 8 - (left + bw));
         box.style.translate = shift ? `${shift}px 0` : "";
@@ -218,7 +225,8 @@ export default function Site() {
           }
           document.querySelector(".desk-vignette").style.opacity = p > DESK.enter + 0.02 ? 1 : 0;
           show(".desk-ui", fadeWin(p, DESK.enter + 0.07, DESK.finale - 0.01));
-          show(".desk-finale", fadeWin(p, DESK.finale, 1.2, 0.03));
+          // phones skip the closing line over the lounge and go straight on to the story
+          show(".desk-finale", PHONE ? 0 : fadeWin(p, DESK.finale, 1.2, 0.03));
         },
       });
 
@@ -231,8 +239,8 @@ export default function Site() {
       const watchLen = () => held() * REELS_WATCH / REELS_HOLD;
       const tvIn = { trigger: ".reels", start: "top bottom", end: "top top", scrub: 0.6 };
       gsap.timeline({ scrollTrigger: tvIn })
-        .fromTo(".rv-1 .rv-media", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", ease: "power2.out", duration: 0.6 }, 0.4)
-        .fromTo(".rv-meta", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3 }, 0.7);
+        .fromTo(".rv-1 .rv-media", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", ease: "power2.out", duration: PHONE ? 0.5 : 0.6 }, PHONE ? 0.15 : 0.4)
+        .fromTo(".rv-meta", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3 }, PHONE ? 0.45 : 0.7);
       const tvAt = (self) => window.dispatchEvent(new CustomEvent("reels:progress", { detail: self.progress }));
       gsap.timeline({
         scrollTrigger: { start: () => tvTop(), end: () => tvTop() + watchLen(), scrub: 0.4, onUpdate: tvAt, onRefresh: tvAt },
@@ -282,12 +290,14 @@ export default function Site() {
       gsap.fromTo(".webgl-dim", { opacity: 0 }, { opacity: 0.8, ease: "sine.in", scrollTrigger: over });
       gsap.fromTo(".desk-finale h2, .desk-finale .btn", { yPercent: 0 }, { yPercent: -60, ease: "power1.in", stagger: 0.05, scrollTrigger: over });
 
-      // hide the canvas, and stop drawing it, once the opaque story and Toasted TV cover it
+      // hide the canvas, and stop drawing it, once the opaque story and Toasted TV cover it.
+      // Phones stop drawing it as soon as the red wall starts up: the lounge holds still on its
+      // last frame while it drops back and darkens, so the phone only has the glass to draw
       ScrollTrigger.create({
         trigger: ".tstory",
-        start: "top top",
+        start: PHONE ? "top 96%" : "top top",
         onEnter: () => {
-          gsap.set(".webgl", { visibility: "hidden" });
+          if (!PHONE) gsap.set(".webgl", { visibility: "hidden" });
           window.dispatchEvent(new Event("scene:pause"));
         },
         onLeaveBack: () => {
@@ -295,6 +305,13 @@ export default function Site() {
           window.dispatchEvent(new Event("scene:resume"));
         },
       });
+      if (PHONE)
+        ScrollTrigger.create({
+          trigger: ".tstory",
+          start: "top top",
+          onEnter: () => gsap.set(".webgl", { visibility: "hidden" }),
+          onLeaveBack: () => gsap.set(".webgl", { visibility: "visible" }),
+        });
     }, root);
 
 
@@ -305,6 +322,7 @@ export default function Site() {
       gsap.ticker.remove(follow);
       window.removeEventListener("desk:focus", onFocus);
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("resize", resetWidths);
       lenis.destroy();
     };
   }, []);

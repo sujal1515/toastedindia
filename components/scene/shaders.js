@@ -303,6 +303,9 @@ export const smokeVert = /* glsl */ `
   attribute vec3 aSeed;
   uniform float uTime;
   uniform float uPixelRatio;
+  #ifdef CAP
+  uniform float uMaxSize; // phones: a puff never grows past this many pixels across
+  #endif
   varying float vLife;
   varying vec3 vSeed;
   varying float vSpin;
@@ -320,6 +323,74 @@ export const smokeVert = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = (140.0 + life * 1000.0) * uPixelRatio / -mv.z;
+    #ifdef CAP
+    gl_PointSize = min(gl_PointSize, uMaxSize);
+    #endif
+  }
+`;
+
+/* ---------- Smoke particles, phones ----------
+   The same puffs, but their noise is worked out once, ahead of time, into a sheet of tiles (four
+   puffs across, eight stages of each one's life down), instead of for every pixel of every puff
+   on every frame. Each puff then reads its tile, turned and lit just as above. */
+export const SMOKE_ATLAS = { cols: 4, rows: 8, tile: 192, span: 1.44 };
+
+export const smokeBakeVert = /* glsl */ `
+  varying vec2 vUv;
+  void main(){
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+export const smokeBakeFrag = /* glsl */ `
+  precision highp float;
+  varying vec2 vUv;
+  ${smokeLib}
+  void main(){
+    vec2 g = vUv * vec2(${SMOKE_ATLAS.cols}.0, ${SMOKE_ATLAS.rows}.0);
+    vec2 cell = floor(g);
+    // the tile covers a little more than the puff, so a turned puff never runs off its tile
+    vec2 uv = (fract(g) - 0.5) * ${SMOKE_ATLAS.span};
+    float life = cell.y / ${SMOKE_ATLAS.rows - 1}.0;
+    vec2 o = vec2(fract(cell.x * 0.318 + 0.13), fract(cell.x * 0.618 + 0.71)) * 31.0;
+    vec2 w = vec2(sfbm(uv * 2.6 + o, 3), sfbm(uv * 2.6 + o + 7.3, 3));
+    float n = sfbm(uv * (4.2 - life * 1.6) + w * 1.6 + o + vec2(0.0, -life * 2.0), 5) + 0.5;
+    gl_FragColor = vec4(clamp(n, 0.0, 1.0), 0.0, 0.0, 1.0);
+  }
+`;
+
+export const smokeFragPhone = /* glsl */ `
+  precision highp float;
+  uniform sampler2D uAtlas;
+  uniform float uAlpha;
+  uniform float uBoost; // fewer puffs on phones, each a little denser
+  varying float vLife;
+  varying vec3 vSeed;
+  varying float vSpin;
+  float nAt(vec2 uv, float col, float row){
+    float e = 0.5 / ${SMOKE_ATLAS.tile}.0;
+    vec2 t = clamp(uv / ${SMOKE_ATLAS.span} + 0.5, vec2(e), vec2(1.0 - e));
+    return texture2D(uAtlas, (vec2(col, row) + t) / vec2(${SMOKE_ATLAS.cols}.0, ${SMOKE_ATLAS.rows}.0)).r;
+  }
+  void main(){
+    vec2 c = gl_PointCoord - 0.5;
+    float cs = cos(vSpin), sn = sin(vSpin);
+    vec2 uv = mat2(cs, -sn, sn, cs) * c;
+    float col = floor(fract(vSeed.x * 3.7 + vSeed.y * 1.3) * ${SMOKE_ATLAS.cols}.0);
+    float lf = clamp(vLife, 0.0, 1.0) * ${SMOKE_ATLAS.rows - 1}.0;
+    float r0 = min(floor(lf), ${SMOKE_ATLAS.rows - 2}.0);
+    float n = mix(nAt(uv, col, r0), nAt(uv, col, r0 + 1.0), lf - r0);
+    float r = length(c) + (n - 0.5) * 0.42;
+    float shape = smoothstep(0.5, 0.06, r);
+    float dens = shape * smoothstep(0.32, 0.78, n);
+    float lit = clamp(0.55 - c.y * 1.3 + (n - 0.5) * 1.2, 0.0, 1.0);
+    vec3 cl = mix(vec3(0.46, 0.44, 0.52), vec3(0.99, 0.96, 0.92), lit);
+    cl = mix(cl, vec3(0.78, 0.8, 0.9), (1.0 - dens) * 0.3);
+    float fade = smoothstep(0.0, 0.18, vLife) * (1.0 - smoothstep(0.55, 1.0, vLife));
+    float a = (1.0 - exp(-dens * 2.2)) * fade * 0.3 * uAlpha * uBoost;
+    if (a < 0.002) discard;
+    gl_FragColor = vec4(cl, a);
   }
 `;
 

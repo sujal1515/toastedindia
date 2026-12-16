@@ -8,7 +8,8 @@ import { heroLayout } from "@/lib/heroLayout";
 import { scroll, seg, ease, lerp } from "@/lib/store";
 import { CALLOUTS } from "@/lib/callouts";
 import { DESK } from "@/lib/desk";
-import { LOW } from "@/lib/device";
+import { LOW, PHONE } from "@/lib/device";
+import AdaptiveDpr from "./AdaptiveDpr";
 import { Lounge, roomCamera } from "./Lounge";
 import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
@@ -16,6 +17,7 @@ import { HeroParticles } from "./HeroParticles";
 import { Booklet, PACK } from "./Booklet";
 import {
   bgVert, bgFrag, paperVert, paperFrag, smokeVert, smokeFrag, logoVert, logoFrag, veilVert, veilFrag,
+  SMOKE_ATLAS, smokeBakeVert, smokeBakeFrag, smokeFragPhone,
 } from "./shaders";
 
 const C = {
@@ -187,9 +189,15 @@ function Paper({ paperRef, uniforms }) {
   );
 }
 
+// Phones draw fewer puffs, each a little denser, read from a sheet worked out once (shaders.js),
+// and no puff grows past about half the screen: the column climbs past the camera, and on a phone
+// hundreds of screen-sized puffs, each working its noise out per pixel, stall the page.
+const PHONE_PUFFS = 150;
+
 function Smoke({ smokeRef, uniforms }) {
+  const gl = useThree((s) => s.gl);
   const geo = useMemo(() => {
-    const n = 260;
+    const n = PHONE ? PHONE_PUFFS : 260;
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(n * 3);
     const seed = new Float32Array(n * 3);
@@ -201,17 +209,50 @@ function Smoke({ smokeRef, uniforms }) {
     g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
     return g;
   }, []);
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
+  const atlas = useMemo(() => {
+    if (!PHONE) return null;
+    const { cols, rows, tile } = SMOKE_ATLAS;
+    return new THREE.WebGLRenderTarget(cols * tile, rows * tile, { depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  }, []);
+  const material = useMemo(() => {
+    if (!PHONE)
+      return new THREE.ShaderMaterial({
         vertexShader: smokeVert,
         fragmentShader: smokeFrag,
         uniforms,
         transparent: true,
         depthWrite: false,
-      }),
-    [uniforms]
-  );
+      });
+    uniforms.uAtlas = { value: atlas.texture };
+    uniforms.uMaxSize = { value: 400 };
+    uniforms.uBoost = { value: 260 / PHONE_PUFFS };
+    return new THREE.ShaderMaterial({
+      vertexShader: smokeVert,
+      fragmentShader: smokeFragPhone,
+      defines: { CAP: "" },
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+    });
+  }, [uniforms, atlas]);
+  // work the puffs' noise out once, into the sheet
+  useEffect(() => {
+    if (!atlas) return;
+    const mat = new THREE.ShaderMaterial({ vertexShader: smokeBakeVert, fragmentShader: smokeBakeFrag, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+    const sc = new THREE.Scene();
+    sc.add(quad);
+    const prev = gl.getRenderTarget();
+    gl.setRenderTarget(atlas);
+    gl.render(sc, new THREE.Camera());
+    gl.setRenderTarget(prev);
+    mat.dispose();
+    quad.geometry.dispose();
+    return () => atlas.dispose();
+  }, [atlas, gl]);
+  useFrame(() => {
+    if (uniforms.uMaxSize) uniforms.uMaxSize.value = gl.domElement.height * 0.55;
+  });
   return <points ref={smokeRef} geometry={geo} material={material} frustumCulled={false} visible={false} />;
 }
 
@@ -469,9 +510,10 @@ function Director() {
       sm.position.copy(tip);
     }
     smokeU.uTime.value = t;
-    // the smoke thickens as the camera rides up into it
-    const rise = ease(seg(d, 0, E));
-    smokeU.uAlpha.value = lit * (1 + rise * 2.5);
+    // the smoke thickens as the camera rides up into it; phones keep only a light wisp off the
+    // tip, about half as thick, which thins away as the dive starts (no screen-filling smoke)
+    const rise = PHONE ? 0 : ease(seg(d, 0, E));
+    smokeU.uAlpha.value = lit * (1 + rise * 2.5) * (PHONE ? 0.55 * (1 - ease(seg(d, 0, E * 0.6))) : 1);
     smokeU.uPixelRatio.value = gl.getPixelRatio() * (gl.domElement.height / gl.getPixelRatio() / 900) * (1 + rise * 1.5);
 
     /* --- camera --- */
@@ -495,13 +537,21 @@ function Director() {
     } else if (!inRoom) {
       // the dive: from the last story shot, up the smoke column off the ember
       const a = SHOTS[SHOTS.length - 1];
-      const k = ease(seg(d, 0, E));
+      const k = ease(seg(d, 0, E)) * (PHONE ? 0.4 : 1);
       cam.pos.set(...a.pos).lerp(cam.tmp.copy(tip).add(DIVE_POS), k);
       cam.look.set(...a.look).multiplyScalar(fit).lerp(cam.tmp2.copy(tip).add(DIVE_LOOK), k);
       fov = lerp(50, 72, k);
     } else {
       // the lounge: round the table
       fov = roomCamera(d, viewport.aspect, cam);
+      // phones come in from the dark higher and further back, then settle onto the first shot
+      if (PHONE) {
+        const back = 1 - ease(seg(d, E, E + 0.09));
+        if (back > 0) {
+          cam.pos.sub(cam.look).multiplyScalar(1 + 0.45 * back).add(cam.look);
+          cam.pos.y += 1.6 * back;
+        }
+      }
     }
     camera.position.copy(cam.pos);
     camera.lookAt(cam.look);
@@ -586,6 +636,41 @@ function SmokeVeil() {
   );
 }
 
+/* Phones: instead of the smoke veil, the screen dims to the night colour as the camera drifts
+   toward the ember, and lifts again on the lounge. One flat colour: nothing to work out per pixel. */
+const fadeFrag = /* glsl */ `
+  uniform float uAmount;
+  uniform vec3 uCol;
+  void main(){ gl_FragColor = vec4(uCol, uAmount); }
+`;
+function PhoneFade() {
+  const mesh = useRef();
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: veilVert,
+        fragmentShader: fadeFrag,
+        uniforms: { uAmount: { value: 0 }, uCol: { value: new THREE.Color("#07050d") } },
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    []
+  );
+  useFrame(() => {
+    const d = scroll.dive;
+    const E = DESK.enter;
+    const amount = d < E ? ease(seg(d, E * 0.4, E * 0.97)) : 1 - ease(seg(d, E + 0.004, E + 0.07));
+    material.uniforms.uAmount.value = amount;
+    mesh.current.visible = amount > 0.001;
+  });
+  return (
+    <mesh ref={mesh} frustumCulled={false} renderOrder={1000} material={material}>
+      <planeGeometry args={[2, 2]} />
+    </mesh>
+  );
+}
+
 // The story's lights, dimmed once the room's own lighting takes over.
 function StoryLights() {
   const amb = useRef();
@@ -656,6 +741,15 @@ function AfterIntro({ children }) {
   return on ? children : null;
 }
 
+// Phones: the hero and the story keep their sharpness; from the dive on (smoke, then the lounge,
+// all soft light and shadow) the scene draws at the screen's own pixel size, which phones fill
+// far faster.
+// (The canvas takes it as its own setting, so the page re-rendering never puts it back.)
+const PHONE_SHARP = [1, 1.25];
+// the sharpest it draws on a phone: 1.25 (or the screen's own, if lower) above the dive, and 1
+// once the smoke fills the screen; AdaptiveDpr goes lower whenever the phone falls behind
+const phoneCap = () => Math.min(window.devicePixelRatio || 1, scroll.dive > 0.004 ? 1 : 1.25);
+
 // Once the story and the drop cover the canvas there is nothing to draw: the page says when
 // (Site.jsx, "scene:pause" / "scene:resume") and the render loop stops until it is seen again.
 function Pause() {
@@ -677,11 +771,12 @@ export default function Scene() {
   // Pointer events come from the whole page, not just the canvas, because the page's
   // sections sit on top of it. Desk.jsx ignores events aimed at the page's own buttons.
   const source = typeof document !== "undefined" ? document.getElementById("site-root") : undefined;
+  const [dpr, setDpr] = useState(PHONE ? PHONE_SHARP : LOW ? [1, 1.25] : [1, 1.75]);
   return (
     <Canvas
       flat
       shadows
-      dpr={LOW ? [1, 1.25] : [1, 1.75]}
+      dpr={dpr}
       camera={{ fov: 50, near: 0.05, far: 220, position: [0, 0, 7] }}
       gl={{ antialias: !LOW, powerPreference: "high-performance" }}
       eventSource={source || undefined}
@@ -697,9 +792,10 @@ export default function Scene() {
       <AfterIntro>
         <Lounge />
       </AfterIntro>
-      <SmokeVeil />
+      {PHONE ? <PhoneFade /> : <SmokeVeil />}
       <ReadySignal />
       <Pause />
+      {PHONE && <AdaptiveDpr cap={phoneCap} onChange={setDpr} />}
       <RoomFX />
     </Canvas>
   );

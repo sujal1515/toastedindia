@@ -23,6 +23,7 @@ import { gripFrame } from "./handMesh";
 import { LEN, buildJoint, paperGrain, emberMaterial, charMaterial, softDot, smokePuff } from "./joint";
 import { drawPoster, posterShadow } from "./posterArt";
 import { STORY_RED } from "./storyCopy";
+import AdaptiveDpr from "../scene/AdaptiveDpr";
 
 const FOV = 30;
 const CAM_Z = 10;
@@ -646,7 +647,7 @@ function Rig({ st }) {
 
 function Stage({ st, onPoster }) {
   const L = useLayout();
-  const q = L.phone ? { samples: 6, res: 512 } : { samples: 10, res: 1024 };
+  const q = L.phone ? { samples: 4, res: 256 } : { samples: 10, res: 1024 };
   return (
     <>
       <color attach="background" args={[STORY_RED]} />
@@ -664,6 +665,8 @@ function Stage({ st, onPoster }) {
     </>
   );
 }
+
+const glassCap = () => Math.min(window.devicePixelRatio || 1, 1.25);
 
 export default function StoryGlass({ section, onPoster }) {
   const st = useRef({ p: 0, ps: 0, enter: 0, es: 0, vel: 0, wave: 0, tx: 0, ty: 0, mx: 0, my: 0 }).current;
@@ -710,15 +713,40 @@ export default function StoryGlass({ section, onPoster }) {
   }, []);
 
   const phone = typeof window !== "undefined" && window.innerWidth < 760;
+  // on phones the glass draws as sharp as the phone can keep up with (scene/AdaptiveDpr.jsx)
+  const [dpr, setDpr] = useState(phone ? [1, 1.25] : [1, 1.75]);
+  // phones: the glass and the poster get drawn for a moment a few seconds after the hero has
+  // settled, well before they are seen, so their shaders and textures are ready and the red wall
+  // doesn't stall on its way up
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    if (!phone) return;
+    let a = 0;
+    let b = 0;
+    const go = () => {
+      a = setTimeout(() => {
+        setWarm(true);
+        b = setTimeout(() => setWarm(false), 900);
+      }, 7000);
+    };
+    if (window.__siteIn) go();
+    else window.addEventListener("site:in", go, { once: true });
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+      window.removeEventListener("site:in", go);
+    };
+  }, [phone]);
   return (
     <div className="tstory-gl" ref={wrap} aria-hidden="true">
       <Canvas
-        frameloop={on ? "always" : "never"}
-        dpr={phone ? [1, 1.5] : [1, 1.75]}
+        frameloop={on || warm ? "always" : "never"}
+        dpr={dpr}
         camera={{ fov: FOV, near: 0.1, far: 60, position: [0, 0, CAM_Z] }}
         gl={{ antialias: true, powerPreference: "high-performance" }}
       >
         <Stage st={st} onPoster={onPoster} />
+        {phone && <AdaptiveDpr cap={glassCap} onChange={setDpr} />}
       </Canvas>
     </div>
   );
