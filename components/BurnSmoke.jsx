@@ -13,6 +13,7 @@
 // while the transition is under way.
 import { useEffect, useRef } from "react";
 import { burn } from "@/lib/store";
+import { PHONE } from "@/lib/device";
 
 const VERT = `attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
 const FRAG = /* glsl */ `
@@ -178,7 +179,9 @@ export default function BurnSmoke() {
     const uO = gl.getUniformLocation(prog, "uO");
 
     const size = () => {
-      const s = Math.min(1, (window.devicePixelRatio || 1) * 0.5);
+      // half the page's own size (phones too: their sharp screens would otherwise make it the
+      // full page size, four times the pixels, for soft smoke nobody can see the difference in)
+      const s = PHONE ? 0.5 : Math.min(1, (window.devicePixelRatio || 1) * 0.5);
       canvas.width = Math.max(2, Math.round(window.innerWidth * s));
       canvas.height = Math.max(2, Math.round(window.innerHeight * s));
     };

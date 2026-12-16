@@ -38,6 +38,16 @@ const BRAND_CSS =
   `.gate{--font-display:${display.style.fontFamily};--font-body:${body.style.fontFamily};--font-serif:${serif.style.fontFamily};` +
   `font-family:var(--font-body),system-ui,sans-serif;font-synthesis:weight style;letter-spacing:normal}`;
 
+const SCENE_IMAGES = [
+  "/hero/david-chrome.webp",
+  "/hero/david-normal.webp",
+  "/pack/outside.webp",
+  "/pack/inside.webp",
+  "/pack/outside-emboss.webp",
+  "/pack/inside-emboss.webp",
+  "/logo-letters.png",
+];
+
 export const metadata = {
   title: "Toasted India — Rolling Papers & Trays",
   description:
@@ -58,6 +68,11 @@ export default function RootLayout({ children }) {
         <link rel="preload" href="/fonts/archivo-regular.woff2" as="font" type="font/woff2" crossOrigin="" />
         <link rel="preload" href="/fonts/archivo-black.woff2" as="font" type="font/woff2" crossOrigin="" />
         <link rel="preload" href="/fonts/only-organic.woff2" as="font" type="font/woff2" crossOrigin="" />
+        {/* the 3D scene's first pictures (the bust and the pack), fetched alongside the code
+            instead of after it has loaded and started; crossOrigin matches how three.js asks */}
+        {SCENE_IMAGES.map((src) => (
+          <link key={src} rel="preload" href={src} as="image" crossOrigin="anonymous" />
+        ))}
         <style dangerouslySetInnerHTML={{ __html: BRAND_CSS }} />
       </head>
       <body>{children}</body>

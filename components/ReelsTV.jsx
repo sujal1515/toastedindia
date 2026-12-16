@@ -16,6 +16,7 @@
 // you've asked for less motion.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { noise } from "./scene/shaders";
+import { PHONE } from "@/lib/device";
 
 export const REELS = [
   {
@@ -176,8 +177,9 @@ function Smoke({ reduce }) {
     // drawn at half size and stretched: it's soft smoke, so nobody can tell, and it stays light
     const fit = () => {
       const r = c.getBoundingClientRect();
-      c.width = Math.max(1, Math.round(r.width * 0.5));
-      c.height = Math.max(1, Math.round(r.height * 0.5));
+      const k = PHONE ? 0.4 : 0.5;
+      c.width = Math.max(1, Math.round(r.width * k));
+      c.height = Math.max(1, Math.round(r.height * k));
       gl.viewport(0, 0, c.width, c.height);
       gl.uniform1f(uAspect, r.width / Math.max(1, r.height));
     };

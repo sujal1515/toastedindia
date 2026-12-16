@@ -11,6 +11,7 @@
 // the canvas's left edge where the element's own paper begins, for lining up the laid lines),
 // flare (ref whose .current 0..1 brightens the burn, e.g. while the paper is moving).
 import { useEffect, useRef } from "react";
+import { PHONE } from "@/lib/device";
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
@@ -144,7 +145,7 @@ export default function BurnEdge({ front = 36, paperLeft = 26, flare, className 
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const u = Object.fromEntries(["uRes", "uDpr", "uTime", "uFront", "uLines", "uFlare"].map((n) => [n, gl.getUniformLocation(prog, n)]));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, PHONE ? 1.5 : 2);
 
     const size = () => {
       const w = Math.round(el.clientWidth * dpr);
@@ -155,7 +156,13 @@ export default function BurnEdge({ front = 36, paperLeft = 26, flare, className 
         gl.viewport(0, 0, w, h);
       }
     };
-    const ro = new ResizeObserver(size);
+    // the canvas's size is read only when it changes, never per frame (reading it while the
+    // page is scrolling would make the browser lay the page out again, every frame)
+    let shown = true;
+    const ro = new ResizeObserver(() => {
+      shown = el.clientHeight > 0;
+      size();
+    });
     ro.observe(el);
 
     let raf;
@@ -163,10 +170,13 @@ export default function BurnEdge({ front = 36, paperLeft = 26, flare, className 
     const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
     io.observe(el);
     const t0 = performance.now();
+    // phones: the little burn on the menu tab is always on screen, so it ticks at 30 a second
+    let last = 0;
     const frame = (now) => {
       raf = requestAnimationFrame(frame);
-      if (!visible || document.hidden || !el.clientHeight) return;
-      size();
+      if (!visible || document.hidden || !shown) return;
+      if (PHONE && now - last < 32) return;
+      last = now;
       gl.uniform2f(u.uRes, el.width, el.height);
       gl.uniform1f(u.uDpr, dpr);
       gl.uniform1f(u.uTime, (now - t0) / 1000);
