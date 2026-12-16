@@ -18,12 +18,20 @@ const SLOW = 1 / 50;
 const QUICK = 1 / 57;
 
 export default function AdaptiveDpr({ cap, onChange }) {
-  const s = useRef({ k: 0, n: 0, sum: 0, quick: 0, last: -9, upAt: -9, hold: 0, out: -1 });
+  const s = useRef({ k: 0, n: 0, sum: 0, quick: 0, last: -9, upAt: -9, hold: 0, out: -1, wall: 0, grace: 0 });
   useFrame((state, delta) => {
     const r = s.current;
     const now = state.clock.elapsedTime;
-    // a long gap is a pause (hidden tab, stopped render loop), not a slow frame
-    if (delta < 0.25) {
+    // a long gap is a pause (hidden tab, stopped render loop), not a slow frame; and the first
+    // second after one is the canvas waking up, so it isn't counted either
+    const wall = performance.now();
+    if (wall - r.wall > 250) {
+      r.grace = wall + 1000;
+      r.n = 0;
+      r.sum = 0;
+    }
+    r.wall = wall;
+    if (delta < 0.25 && wall > r.grace) {
       r.n += 1;
       r.sum += delta;
     }

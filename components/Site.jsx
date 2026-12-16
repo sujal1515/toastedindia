@@ -285,7 +285,8 @@ export default function Site() {
 
       // the red wall of the story comes up over the lounge, its top edge burning: the lounge
       // drops back and darkens under it, and the last words there drift up and go
-      const over = { trigger: ".tstory", start: "top bottom", end: "top top", scrub: true };
+      // (phones ease after the finger, so the lounge sinks back in one glide)
+      const over = { trigger: ".tstory", start: "top bottom", end: "top top", scrub: PHONE ? 0.6 : true };
       gsap.fromTo(".webgl", { yPercent: 0 }, { yPercent: -9, ease: "none", scrollTrigger: over });
       gsap.fromTo(".webgl-dim", { opacity: 0 }, { opacity: 0.8, ease: "sine.in", scrollTrigger: over });
       gsap.fromTo(".desk-finale h2, .desk-finale .btn", { yPercent: 0 }, { yPercent: -60, ease: "power1.in", stagger: 0.05, scrollTrigger: over });

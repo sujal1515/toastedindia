@@ -115,7 +115,7 @@ const posterFrag = /* glsl */ `
   #define MAXB ${MAXB}
   uniform sampler2D uPaper; uniform sampler2D uInk;
   uniform vec4 uRects[MAXB]; uniform float uE[MAXB]; uniform float uKind[MAXB];
-  uniform float uSheen; uniform float uSheenA;
+  uniform float uSheen; uniform float uSheenA; uniform float uSoft;
   varying vec2 vUv; varying float vShade; varying vec2 vW;
   void main() {
     vec4 paper = texture2D(uPaper, vUv);
@@ -137,11 +137,13 @@ const posterFrag = /* glsl */ `
           float c1 = 1.7, c3 = c1 + 1.0;
           float m = el - 1.0;
           float back = 1.0 + c3 * m * m * m + c1 * m * m;
+          // phones: an even glide up with no overshoot, and no red ghost
+          back = mix(back, 1.0 - pow(1.0 - el, 3.0), uSoft);
           float h = r.w - r.y;
           q.y += (1.0 - back) * h * 1.1;
           a = (q.y > r.w || q.y < r.y - h * 0.2) ? 0.0 : smoothstep(0.0, 0.35, el);
           gOff = vec2(0.006, -0.0025) * (1.0 - el) * 3.0;
-          gA = a * (1.0 - smoothstep(0.55, 1.0, el)) * 0.9;
+          gA = a * (1.0 - smoothstep(0.55, 1.0, el)) * 0.9 * (1.0 - uSoft);
         } else {
           // drawn across from the left
           float ew = 1.0 - pow(1.0 - e, 3.0);
@@ -181,7 +183,7 @@ function Poster({ st, L, onPoster }) {
           uRects: { value: Array.from({ length: MAXB }, () => new THREE.Vector4(-1, -1, -1, -1)) },
           uE: { value: new Array(MAXB).fill(0) }, uKind: { value: new Array(MAXB).fill(0) },
           uCurl: { value: 1 }, uWave: { value: 0 }, uTime: { value: 0 }, uTopY: { value: 0 }, uR: { value: 1 },
-          uSheen: { value: -99 }, uSheenA: { value: 0 },
+          uSheen: { value: -99 }, uSheenA: { value: 0 }, uSoft: { value: L.phone ? 1 : 0 },
         },
         vertexShader: posterVert,
         fragmentShader: posterFrag,
@@ -246,13 +248,14 @@ function Poster({ st, L, onPoster }) {
     const lg = land.current;
     const X = fx.current;
     if (X.landed < 0 && st.es > 0.96) {
-      // it slaps onto the wall: a ripple runs through it and it settles with a wobble
+      // it slaps onto the wall: a ripple runs through it and it settles with a wobble (phones:
+      // it just settles, and the light sweeps it)
       X.landed = t;
       X.sweep = t + 0.25;
-      st.wave = Math.max(st.wave, 0.75);
+      if (!L.phone) st.wave = Math.max(st.wave, 0.75);
     } else if (X.landed >= 0 && st.es < 0.6) X.landed = -1;
     const since = t - X.landed;
-    const wob = X.landed < 0 ? 0 : Math.exp(-since * 3.2) * Math.sin(since * 13);
+    const wob = X.landed < 0 || L.phone ? 0 : Math.exp(-since * 3.2) * Math.sin(since * 13);
     lg.position.y = -(1 - e) * L.H * 0.16 * L.upp;
     lg.rotation.z = (1 - e) * 0.045 + wob * 0.006;
     lg.scale.setScalar(0.965 + 0.035 * e);
@@ -260,7 +263,8 @@ function Poster({ st, L, onPoster }) {
     u.uCurl.value = 1 - e;
     u.uR.value = L.H * 0.32 * L.upp;
     u.uTopY.value = lg.position.y + g.position.y + (ph * L.upp) / 2;
-    u.uWave.value = st.wave + 0.1;
+    // phones: the sheet lies still on the wall (no draught ripple while scrolling)
+    u.uWave.value = L.phone ? 0 : st.wave + 0.1;
     u.uTime.value = t;
     // the light: once as it lands, then every few seconds while it's up
     if (X.landed >= 0 && t - X.sweep > 7.5) X.sweep = t;
@@ -278,9 +282,10 @@ function Poster({ st, L, onPoster }) {
     let batch = 0;
     rev.current.forEach((b, i) => {
       const y = canvasTop + top + b.top;
-      if (b.start < 0 && y < L.H * 0.86 && st.enter > 0.55) b.start = t + 0.08 * batch++ + (b.kind ? 0.12 : 0);
+      // (phones: a little slower and further apart, so each line glides in on its own)
+      if (b.start < 0 && y < L.H * 0.86 && st.enter > 0.55) b.start = t + (L.phone ? 0.12 : 0.08) * batch++ + (b.kind ? 0.12 : 0);
       else if (b.start >= 0 && y > L.H * 1.02) b.start = -1;
-      u.uE.value[i] = b.start < 0 ? 0 : Math.min(1, Math.max(0, (t - b.start) / (b.kind ? 0.9 : 1.3)));
+      u.uE.value[i] = b.start < 0 ? 0 : Math.min(1, Math.max(0, (t - b.start) / ((b.kind ? 0.9 : 1.3) * (L.phone ? 1.25 : 1))));
     });
   });
 
@@ -445,14 +450,14 @@ function Piece({ st, L, q }) {
     const F = fire.current;
     if (F.on < 0 && st.es > 0.9) {
       F.on = t;
-      F.burst = 30;
-      F.power = 1;
+      F.burst = L.phone ? 14 : 30;
+      F.power = L.phone ? 0.8 : 1;
     } else if (F.on >= 0 && st.es < 0.45) F.on = -1;
     const since = t - F.on;
     const litK = F.on < 0 ? 0 : smooth(0, 0.8, since);
     const flare = F.on < 0 ? 0 : Math.exp(-since * 2.2) * smooth(0, 0.12, since);
     if (drag > 0.5 && F.drag <= 0.5) {
-      F.burst = 16;
+      F.burst = L.phone ? 8 : 16;
       F.power = 0.7;
     }
     F.drag = drag;
@@ -503,11 +508,15 @@ function Piece({ st, L, q }) {
     const ent = easeOut(st.es);
     r.position.y = -(1 - ent) * L.worldH * 0.9;
     r.rotation.z = (1 - ent) * 0.6;
-    r.rotation.x += (st.my * 0.12 - r.rotation.x) * Math.min(1, dt * 3);
-    r.rotation.y += (st.mx * 0.18 - r.rotation.y) * Math.min(1, dt * 3);
+    // (phones: a finger on the screen is scrolling, not pointing, so it holds still)
+    if (!L.phone) {
+      r.rotation.x += (st.my * 0.12 - r.rotation.x) * Math.min(1, dt * 3);
+      r.rotation.y += (st.mx * 0.18 - r.rotation.y) * Math.min(1, dt * 3);
+    }
 
     // the ember: its heat, its glow and the light it throws
-    const flick = 0.9 + 0.1 * Math.sin(t * 17.0) * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 2.1);
+    // (phones: it smoulders, breathing slowly, rather than flickering)
+    const flick = L.phone ? 0.95 + 0.05 * Math.sin(t * 1.6) : 0.9 + 0.1 * Math.sin(t * 17.0) * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 2.1);
     const heat = (1 + 0.12 * Math.sin(t * 0.9) + 2.1 * drag + 2.6 * flare) * flick;
     ember.uniforms.uTime.value = t;
     ember.uniforms.uHeat.value = heat;
@@ -635,8 +644,9 @@ function Piece({ st, L, q }) {
 
 function Rig({ st }) {
   useFrame((state, dt) => {
-    st.ps += (st.p - st.ps) * Math.min(1, dt * 5);
-    st.es += (st.enter - st.es) * Math.min(1, dt * 4);
+    // (phones follow the scroll more softly: touch scrolling arrives in uneven steps)
+    st.ps += (st.p - st.ps) * Math.min(1, dt * (st.phone ? 3.2 : 5));
+    st.es += (st.enter - st.es) * Math.min(1, dt * (st.phone ? 2.6 : 4));
     st.vel *= Math.exp(-dt * 5);
     st.wave += (Math.min(1, st.vel / 2600) - st.wave) * Math.min(1, dt * 3);
     st.mx += (st.tx - st.mx) * Math.min(1, dt * 4);
@@ -669,7 +679,7 @@ function Stage({ st, onPoster }) {
 const glassCap = () => Math.min(window.devicePixelRatio || 1, 1.25);
 
 export default function StoryGlass({ section, onPoster }) {
-  const st = useRef({ p: 0, ps: 0, enter: 0, es: 0, vel: 0, wave: 0, tx: 0, ty: 0, mx: 0, my: 0 }).current;
+  const st = useRef({ p: 0, ps: 0, enter: 0, es: 0, vel: 0, wave: 0, tx: 0, ty: 0, mx: 0, my: 0, phone: typeof window !== "undefined" && window.innerWidth < 760 }).current;
   const [on, setOn] = useState(false);
   const wrap = useRef(null);
 

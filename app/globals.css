@@ -782,6 +782,13 @@ html[data-pack-view="in"] .desk-card-view i::after { transform: scaleX(1); }
   .wall-burn i { display: none; }
   .wall-burn .wb-ember { animation: none; }
 }
+/* phones: the ember along the edge glows steadily (flickering it redraws the whole blurred edge
+   every frame), and a third of the sparks drift up, slower and softer */
+@media (max-width: 759px) {
+  .wall-burn .wb-ember { animation: none; opacity: 0.9; }
+  .wall-burn i { animation-duration: calc(var(--t) * 1.6); animation-timing-function: cubic-bezier(.25, .6, .35, 1); will-change: transform, opacity; }
+  .wall-burn i:not(:nth-child(3n + 2)) { display: none; }
+}
 
 /* a piece's details (the lounge's desk cards) */
 .includes { font-size: clamp(17px, 1.6vw, 24px); font-weight: 600; }
