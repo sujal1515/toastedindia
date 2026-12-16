@@ -10,6 +10,10 @@ import { CALLOUTS } from "@/lib/callouts";
 import { DESK } from "@/lib/desk";
 import { LOW, PHONE } from "@/lib/device";
 import AdaptiveDpr from "./AdaptiveDpr";
+
+// every picture on a surface seen at an angle (the stickers, posters and packs on the table)
+// stays crisp instead of smearing (the renderer holds it to what the graphics chip offers)
+THREE.Texture.DEFAULT_ANISOTROPY = 8;
 import { Lounge, roomCamera } from "./Lounge";
 import { RoomFX } from "./RoomFX";
 import { Logo3D } from "./Logo3D";
@@ -741,14 +745,17 @@ function AfterIntro({ children }) {
   return on ? children : null;
 }
 
-// Phones: the hero and the story keep their sharpness; from the dive on (smoke, then the lounge,
-// all soft light and shadow) the scene draws at the screen's own pixel size, which phones fill
-// far faster.
+// Phones have sharp screens (2 to 3 pixels to every point), so the 3D is drawn at up to 2 pixels
+// per point: the bust, the pack and its print, and the table's products stay crisp. Only the dive,
+// a screen of soft smoke, draws lighter. AdaptiveDpr eases off a little if a phone falls behind,
+// but never below about 1.3 (a blocky, smeared picture costs more than a few frames).
 // (The canvas takes it as its own setting, so the page re-rendering never puts it back.)
-const PHONE_SHARP = [1, 1.25];
-// the sharpest it draws on a phone: 1.25 (or the screen's own, if lower) above the dive, and 1
-// once the smoke fills the screen; AdaptiveDpr goes lower whenever the phone falls behind
-const phoneCap = () => Math.min(window.devicePixelRatio || 1, scroll.dive > 0.004 ? 1 : 1.25);
+const PHONE_SHARP = [1.5, 2];
+const phoneCap = () => {
+  const d = scroll.dive;
+  const want = d <= 0.004 ? 2 : d < DESK.enter ? 1.25 : 1.75;
+  return Math.min(window.devicePixelRatio || 1, want);
+};
 
 // Once the story and the drop cover the canvas there is nothing to draw: the page says when
 // (Site.jsx, "scene:pause" / "scene:resume") and the render loop stops until it is seen again.
@@ -778,7 +785,7 @@ export default function Scene() {
       shadows
       dpr={dpr}
       camera={{ fov: 50, near: 0.05, far: 220, position: [0, 0, 7] }}
-      gl={{ antialias: !LOW, powerPreference: "high-performance" }}
+      gl={{ antialias: PHONE || !LOW, powerPreference: "high-performance" }}
       eventSource={source || undefined}
       eventPrefix="client"
     >

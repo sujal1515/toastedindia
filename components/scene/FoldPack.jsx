@@ -341,7 +341,7 @@ export function FoldPack({ slug, i }) {
   );
   [out, inn].forEach((t) => {
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = LOW ? 4 : 8;
+    t.anisotropy = 8;
   });
 
   const mats = useMemo(

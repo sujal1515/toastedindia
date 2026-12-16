@@ -155,7 +155,8 @@ function perforate(ctx, w, h, r) {
 // in: 0 rises into place out of its own box, 1 is wiped on from the left), so it can be revealed
 // on its own.
 function lay(ctx, w, s, logo, draw, blocks = []) {
-  const note = (x0, y0, x1, y1, kind = 0) => blocks.push({ x0, y0, x1, y1, kind });
+  // kind: 0 type (typed out, `rows` lines of about `n` letters each), 1 a rule, 2 the mark
+  const note = (x0, y0, x1, y1, kind = 0, rows = 1, n = 12) => blocks.push({ x0, y0, x1, y1, kind, rows, n });
   const cw0 = w / s; // css width
   const m = Math.min(90, Math.max(22, cw0 * 0.06)) * s;
   const inner = w - m * 2;
@@ -173,7 +174,7 @@ function lay(ctx, w, s, logo, draw, blocks = []) {
     ctx.textAlign = "right";
     ctx.fillText(STORY.head[2].toUpperCase(), w - m, y);
   }
-  note(m - 2 * s, y - hs * 0.15, w - m + 2 * s, y + hs * 1.2);
+  note(m - 2 * s, y - hs * 0.15, w - m + 2 * s, y + hs * 1.2, 0, 1, Math.round(inner / (hs * 0.8)));
   y += hs * 1.4;
   if (draw) {
     ctx.fillStyle = "rgba(197,31,42,0.5)";
@@ -200,7 +201,9 @@ function lay(ctx, w, s, logo, draw, blocks = []) {
       ctx.fillText(line.toUpperCase(), 0, 0);
       ctx.restore();
     }
-    note(m * 0.5, y - bs * 0.04, w - m * 0.5, y + lh);
+    // its box hugs the words, so it types from the first letter to the last
+    const tw = ctx.measureText(line.toUpperCase()).width * SQ;
+    note(w / 2 - tw / 2 - bs * 0.06, y - bs * 0.04, w / 2 + tw / 2 + bs * 0.06, y + lh, 0, 1, line.length);
     y += lh;
   }
   y += bs * 0.35;
@@ -234,14 +237,15 @@ function lay(ctx, w, s, logo, draw, blocks = []) {
     }
     yy += ts * 1.7;
     ctx.font = `400 ${bsz}px "Archivo"`;
-    for (const l of wrap(ctx, body, cw)) {
+    const ls = wrap(ctx, body, cw);
+    for (const l of ls) {
       if (draw) {
         ctx.fillStyle = INK;
         ctx.fillText(l, x, yy);
       }
       yy += bsz * 1.5;
     }
-    note(x - 2 * s, colY - ts * 0.2, x + cw + 2 * s, yy);
+    note(x - 2 * s, colY - ts * 0.2, x + cw + 2 * s, yy, 0, 1 + ls.length, Math.round(cw / (bsz * 0.5)));
     bottom = Math.max(bottom, yy);
   });
   y = bottom + 48 * s;
@@ -250,14 +254,16 @@ function lay(ctx, w, s, logo, draw, blocks = []) {
   const lw = Math.min(150, cw0 * 0.16) * s;
   const lhh = logo ? (lw * logo.height) / logo.width : 0;
   if (draw && logo) ctx.drawImage(logo, w / 2 - lw / 2, y, lw, lhh);
+  note(w / 2 - lw / 2 - 4 * s, y - 4 * s, w / 2 + lw / 2 + 4 * s, y + lhh + 4 * s, 2);
   y += lhh + 16 * s;
   ctx.font = `400 ${hs}px "Archivo Black"`;
+  const tagW = ctx.measureText(STORY.tag.toUpperCase()).width;
   if (draw) {
     ctx.fillStyle = RED;
     ctx.textAlign = "center";
     ctx.fillText(STORY.tag.toUpperCase(), w / 2, y);
   }
-  note(m, y - lhh - 16 * s - 4 * s, w - m, y + hs * 1.3);
+  note(w / 2 - tagW / 2 - 4 * s, y - hs * 0.2, w / 2 + tagW / 2 + 4 * s, y + hs * 1.3, 0, 1, STORY.tag.length);
   y += hs + m * 1.1;
   return y;
 }
@@ -289,7 +295,7 @@ export async function drawPoster(cssW, dpr) {
   const raw = [];
   lay(ictx, w, s, logo, true, raw);
   const blocks = raw.map((b) => ({
-    u0: b.x0 / w, u1: b.x1 / w, v0: 1 - b.y1 / h, v1: 1 - b.y0 / h, top: b.y0 / s, kind: b.kind,
+    u0: b.x0 / w, u1: b.x1 / w, v0: 1 - b.y1 / h, v1: 1 - b.y0 / h, top: b.y0 / s, kind: b.kind, rows: b.rows, n: b.n,
   }));
 
   // the paper: its grain is soft, so a wide sheet needn't be as dense as its type

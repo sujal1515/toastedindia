@@ -243,10 +243,10 @@ export default function Site() {
         .fromTo(".rv-meta", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3 }, PHONE ? 0.45 : 0.7);
       const tvAt = (self) => window.dispatchEvent(new CustomEvent("reels:progress", { detail: self.progress }));
       gsap.timeline({
-        scrollTrigger: { start: () => tvTop(), end: () => tvTop() + watchLen(), scrub: 0.4, onUpdate: tvAt, onRefresh: tvAt },
+        scrollTrigger: { start: () => tvTop(), end: () => tvTop() + watchLen(), scrub: PHONE ? 0.7 : 0.5, onUpdate: tvAt, onRefresh: tvAt },
       })
-        .fromTo(".rv-1 .rv-media", { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 100% 0%)", ease: "none", duration: 0.28, immediateRender: false }, 0.36)
-        .fromTo(".rv-2 .rv-media", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", ease: "none", duration: 0.28 }, 0.36)
+        .fromTo(".rv-1 .rv-media", { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 100% 0%)", ease: "sine.inOut", duration: 0.28, immediateRender: false }, 0.36)
+        .fromTo(".rv-2 .rv-media", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", ease: "sine.inOut", duration: 0.28 }, 0.36)
         .set({}, {}, 1);
       // then the burn, while it still holds; then it scrolls away and the footer comes up through
       // the smoke (once it has burnt, what's behind the smoke is left dark, and the reels stop)

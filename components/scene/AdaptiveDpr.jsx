@@ -13,7 +13,9 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 
-const STEPS = [1, 0.88, 0.76, 0.66];
+// (it never drops below about three quarters of the sharpest: lower than that, edges turn to steps
+// and print smears)
+const STEPS = [1, 0.9, 0.82, 0.74];
 const SLOW = 1 / 50;
 const QUICK = 1 / 57;
 

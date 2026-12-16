@@ -83,11 +83,9 @@ const GRIP = (() => {
 /* The ticket                                                          */
 /* ------------------------------------------------------------------ */
 // One sheet, drawn by its own shader: the paper with the ink multiplied into it, piece by piece.
-//   - as the section comes up it lands on the wall: it rides up a little behind, turned a touch,
-//     its top edge peeled off toward us, and settles flat
-//   - scroll fast and it ripples, as paper does in a draught, and smooths out when you stop
-//   - each piece of type comes in on its own as it nears the middle of the screen: a line rises
-//     up out of its own slot, the rules are drawn across, a beat at a time
+//   - as the section comes up it rises gently into place on the wall, flat, and the light sweeps it
+//   - each piece of type is typed out as it nears the middle of the screen: letter after letter,
+//     line after line, a small red cursor running ahead; the rules are drawn across
 const MAXB = 24;
 const posterVert = /* glsl */ `
   uniform float uCurl; uniform float uWave; uniform float uTime; uniform float uTopY; uniform float uR;
@@ -115,6 +113,7 @@ const posterFrag = /* glsl */ `
   #define MAXB ${MAXB}
   uniform sampler2D uPaper; uniform sampler2D uInk;
   uniform vec4 uRects[MAXB]; uniform float uE[MAXB]; uniform float uKind[MAXB];
+  uniform float uRows[MAXB]; uniform float uN[MAXB];
   uniform float uSheen; uniform float uSheenA; uniform float uSoft;
   varying vec2 vUv; varying float vShade; varying vec2 vW;
   void main() {
@@ -125,25 +124,35 @@ const posterFrag = /* glsl */ `
     float a = 0.0;
     vec2 gOff = vec2(0.0);
     float gA = 0.0;
+    float cur = 0.0;
     for (int i = 0; i < MAXB; i++) {
       vec4 r = uRects[i];
       if (vUv.x >= r.x && vUv.x <= r.z && vUv.y >= r.y && vUv.y <= r.w) {
         float e = uE[i];
         float lx = (vUv.x - r.x) / (r.z - r.x);
         if (uKind[i] < 0.5) {
-          // rises up out of its own slot, letter after letter from the left, overshooting a
-          // touch and settling; a red ghost of it, printed out of register, slides into place
-          float el = clamp(e * 1.55 - lx * 0.55, 0.0, 1.0);
-          float c1 = 1.7, c3 = c1 + 1.0;
-          float m = el - 1.0;
-          float back = 1.0 + c3 * m * m * m + c1 * m * m;
-          // phones: an even glide up with no overshoot, and no red ghost
-          back = mix(back, 1.0 - pow(1.0 - el, 3.0), uSoft);
-          float h = r.w - r.y;
-          q.y += (1.0 - back) * h * 1.1;
-          a = (q.y > r.w || q.y < r.y - h * 0.2) ? 0.0 : smoothstep(0.0, 0.35, el);
-          gOff = vec2(0.006, -0.0025) * (1.0 - el) * 3.0;
-          gA = a * (1.0 - smoothstep(0.55, 1.0, el)) * 0.9 * (1.0 - uSoft);
+          // typed out: line after line, letter after letter from the left, each letter inking
+          // in softly as it drops the last hair into place; a red cursor runs just ahead
+          float rows = max(uRows[i], 1.0);
+          float n = max(uN[i], 1.0);
+          float bh = r.w - r.y;
+          float ly = clamp((r.w - vUv.y) / bh, 0.0, 0.9999);
+          float row = floor(ly * rows);
+          float rp = clamp(e * rows - row, 0.0, 1.0);
+          float ch = rp * (n + 1.0);
+          float la = clamp(ch - floor(lx * n), 0.0, 1.0);
+          la = la * la * (3.0 - 2.0 * la);
+          q.y -= (1.0 - la) * (bh / rows) * 0.1;
+          a = la;
+          float rl = fract(ly * rows);
+          float cx = min(ch, n) / n;
+          cur = step(0.001, rp) * (1.0 - step(0.999, rp))
+              * (1.0 - smoothstep(0.05 / n, 0.09 / n, abs(lx - cx - 0.07 / n)))
+              * step(0.14, rl) * step(rl, 0.9);
+        } else if (uKind[i] > 1.5) {
+          // the mark: inks in, settling down the last hair
+          a = smoothstep(0.0, 1.0, e);
+          q.y -= (1.0 - a) * (r.w - r.y) * 0.06;
         } else {
           // drawn across from the left
           float ew = 1.0 - pow(1.0 - e, 3.0);
@@ -157,6 +166,7 @@ const posterFrag = /* glsl */ `
     float gInk = (1.0 - dot(g, vec3(0.333))) * gA;
     ink *= mix(vec3(1.0), vec3(0.77, 0.12, 0.16), gInk);
     vec3 col = paper.rgb * ink * vShade;
+    col = mix(col, vec3(0.77, 0.12, 0.16) * vShade, cur);
     // a sweep of light across the stock (when it lands, and now and then)
     float band = exp(-pow((vW.x + vW.y * 0.55 - uSheen) / 0.9, 2.0));
     col += vec3(1.0, 0.96, 0.88) * band * uSheenA * 0.16 * dot(paper.rgb * ink, vec3(0.333));
@@ -182,6 +192,7 @@ function Poster({ st, L, onPoster }) {
           uPaper: { value: null }, uInk: { value: null },
           uRects: { value: Array.from({ length: MAXB }, () => new THREE.Vector4(-1, -1, -1, -1)) },
           uE: { value: new Array(MAXB).fill(0) }, uKind: { value: new Array(MAXB).fill(0) },
+          uRows: { value: new Array(MAXB).fill(1) }, uN: { value: new Array(MAXB).fill(1) },
           uCurl: { value: 1 }, uWave: { value: 0 }, uTime: { value: 0 }, uTopY: { value: 0 }, uR: { value: 1 },
           uSheen: { value: -99 }, uSheenA: { value: 0 }, uSoft: { value: L.phone ? 1 : 0 },
         },
@@ -216,7 +227,11 @@ function Poster({ st, L, onPoster }) {
       const bs = blocks.slice(0, MAXB);
       u.uRects.value.forEach((r, i) => (bs[i] ? r.set(bs[i].u0, bs[i].v0, bs[i].u1, bs[i].v1) : r.set(-1, -1, -1, -1)));
       u.uKind.value = u.uKind.value.map((_, i) => (bs[i] ? bs[i].kind : 0));
-      rev.current = bs.map((b) => ({ top: b.top, kind: b.kind, start: -1 }));
+      u.uRows.value = u.uRows.value.map((_, i) => (bs[i] ? bs[i].rows : 1));
+      u.uN.value = u.uN.value.map((_, i) => (bs[i] ? bs[i].n : 1));
+      // how long each takes: a line types at an easy pace, a paragraph line after line
+      const dur = (b) => (b.kind === 1 ? 0.9 : b.kind === 2 ? 0.8 : b.rows > 1 ? b.rows * 0.42 : Math.min(1.6, Math.max(0.6, 0.25 + b.n * 0.055)));
+      rev.current = bs.map((b) => ({ top: b.top, kind: b.kind, dur: dur(b), start: -1 }));
       setSheet({ cssH, segY: Math.min(220, Math.max(24, Math.round((cssH / L.pw) * 28))) });
       onPoster?.(L.pw, cssH);
     });
@@ -248,23 +263,20 @@ function Poster({ st, L, onPoster }) {
     const lg = land.current;
     const X = fx.current;
     if (X.landed < 0 && st.es > 0.96) {
-      // it slaps onto the wall: a ripple runs through it and it settles with a wobble (phones:
-      // it just settles, and the light sweeps it)
+      // it settles onto the wall, and the light sweeps it
       X.landed = t;
       X.sweep = t + 0.25;
-      if (!L.phone) st.wave = Math.max(st.wave, 0.75);
     } else if (X.landed >= 0 && st.es < 0.6) X.landed = -1;
-    const since = t - X.landed;
-    const wob = X.landed < 0 || L.phone ? 0 : Math.exp(-since * 3.2) * Math.sin(since * 13);
-    lg.position.y = -(1 - e) * L.H * 0.16 * L.upp;
-    lg.rotation.z = (1 - e) * 0.045 + wob * 0.006;
-    lg.scale.setScalar(0.965 + 0.035 * e);
+    // it rises a little way into place, flat and square to the screen: no turn, no curl, no
+    // ripple, however fast the page is scrolled
+    lg.position.y = -(1 - e) * L.H * 0.06 * L.upp;
+    lg.rotation.z = 0;
+    lg.scale.setScalar(0.985 + 0.015 * e);
     const u = mat.uniforms;
-    u.uCurl.value = 1 - e;
+    u.uCurl.value = 0;
     u.uR.value = L.H * 0.32 * L.upp;
     u.uTopY.value = lg.position.y + g.position.y + (ph * L.upp) / 2;
-    // phones: the sheet lies still on the wall (no draught ripple while scrolling)
-    u.uWave.value = L.phone ? 0 : st.wave + 0.1;
+    u.uWave.value = 0;
     u.uTime.value = t;
     // the light: once as it lands, then every few seconds while it's up
     if (X.landed >= 0 && t - X.sweep > 7.5) X.sweep = t;
@@ -282,10 +294,11 @@ function Poster({ st, L, onPoster }) {
     let batch = 0;
     rev.current.forEach((b, i) => {
       const y = canvasTop + top + b.top;
-      // (phones: a little slower and further apart, so each line glides in on its own)
-      if (b.start < 0 && y < L.H * 0.86 && st.enter > 0.55) b.start = t + (L.phone ? 0.12 : 0.08) * batch++ + (b.kind ? 0.12 : 0);
+      // lines that come up together are typed one after another, each starting as the one
+      // before is well under way
+      if (b.start < 0 && y < L.H * 0.86 && st.enter > 0.55) b.start = t + 0.38 * batch++ + (b.kind === 1 ? 0.12 : 0);
       else if (b.start >= 0 && y > L.H * 1.02) b.start = -1;
-      u.uE.value[i] = b.start < 0 ? 0 : Math.min(1, Math.max(0, (t - b.start) / ((b.kind ? 0.9 : 1.3) * (L.phone ? 1.25 : 1))));
+      u.uE.value[i] = b.start < 0 ? 0 : Math.min(1, Math.max(0, (t - b.start) / b.dur));
     });
   });
 
@@ -490,7 +503,8 @@ function Piece({ st, L, q }) {
     T.pj.add(T.v);
     // where it floats on its own: in the hand's final place, bobbing, turning on its length
     T.qf.copy(HAND_Q).multiply(GRIP.q);
-    T.spinQ.setFromAxisAngle(T.yAxis, t * 0.45);
+    // (it sways gently on its length rather than spinning round and round)
+    T.spinQ.setFromAxisAngle(T.yAxis, Math.sin(t * 0.45) * 0.3);
     T.q.copy(T.qf).multiply(T.spinQ);
     T.q.slerp(T.qf, align);
     T.spinQ.setFromAxisAngle(T.zAxis, Math.sin(t * 0.9) * (1 - take) * 0.05);
@@ -506,8 +520,8 @@ function Piece({ st, L, q }) {
     // the whole piece leans a little after the pointer
     const r = root.current;
     const ent = easeOut(st.es);
-    r.position.y = -(1 - ent) * L.worldH * 0.9;
-    r.rotation.z = (1 - ent) * 0.6;
+    r.position.y = -(1 - ent) * L.worldH * 0.6;
+    r.rotation.z = (1 - ent) * 0.1;
     // (phones: a finger on the screen is scrolling, not pointing, so it holds still)
     if (!L.phone) {
       r.rotation.x += (st.my * 0.12 - r.rotation.x) * Math.min(1, dt * 3);
@@ -645,8 +659,11 @@ function Piece({ st, L, q }) {
 function Rig({ st }) {
   useFrame((state, dt) => {
     // (phones follow the scroll more softly: touch scrolling arrives in uneven steps)
-    st.ps += (st.p - st.ps) * Math.min(1, dt * (st.phone ? 3.2 : 5));
-    st.es += (st.enter - st.es) * Math.min(1, dt * (st.phone ? 2.6 : 4));
+    // (kept between 0 and 1 whatever the frame timing: when the canvas wakes up after being
+    // off screen its first step can be odd, and these drive the sheet's place and size)
+    const k = (r) => Math.min(1, Math.max(0, dt * r));
+    st.ps = Math.min(1, Math.max(0, st.ps + (st.p - st.ps) * k(st.phone ? 3.2 : 5)));
+    st.es = Math.min(1, Math.max(0, st.es + (st.enter - st.es) * k(st.phone ? 2.6 : 4)));
     st.vel *= Math.exp(-dt * 5);
     st.wave += (Math.min(1, st.vel / 2600) - st.wave) * Math.min(1, dt * 3);
     st.mx += (st.tx - st.mx) * Math.min(1, dt * 4);
@@ -676,7 +693,8 @@ function Stage({ st, onPoster }) {
   );
 }
 
-const glassCap = () => Math.min(window.devicePixelRatio || 1, 1.25);
+// phones: sharp enough for the poster's print and the glass edges on a sharp screen
+const glassCap = () => Math.min(window.devicePixelRatio || 1, 1.75);
 
 export default function StoryGlass({ section, onPoster }) {
   const st = useRef({ p: 0, ps: 0, enter: 0, es: 0, vel: 0, wave: 0, tx: 0, ty: 0, mx: 0, my: 0, phone: typeof window !== "undefined" && window.innerWidth < 760 }).current;
@@ -724,7 +742,7 @@ export default function StoryGlass({ section, onPoster }) {
 
   const phone = typeof window !== "undefined" && window.innerWidth < 760;
   // on phones the glass draws as sharp as the phone can keep up with (scene/AdaptiveDpr.jsx)
-  const [dpr, setDpr] = useState(phone ? [1, 1.25] : [1, 1.75]);
+  const [dpr, setDpr] = useState(phone ? [1.25, 1.75] : [1, 1.75]);
   // phones: the glass and the poster get drawn for a moment a few seconds after the hero has
   // settled, well before they are seen, so their shaders and textures are ready and the red wall
   // doesn't stall on its way up
