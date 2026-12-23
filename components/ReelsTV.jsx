@@ -15,7 +15,8 @@
 // Only one has sound at a time; the sound follows you to the next reel. Nothing plays by itself if
 // you've asked for less motion.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { noise } from "./scene/shaders";
+import { fbmGlsl } from "./scene/shaders";
+import { NOISE_GLSL, bindNoise, buildProgram, whenNearOrQuiet } from "@/lib/glkit";
 import { PHONE } from "@/lib/device";
 
 export const REELS = [
@@ -116,7 +117,9 @@ const SMOKE_FRAG = `
   varying vec2 vUv;
   uniform float uTime;
   uniform float uAspect;
-  ${noise}
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+  ${NOISE_GLSL}
+  ${fbmGlsl}
   mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
   void main(){
     vec3 deep = vec3(0.090, 0.067, 0.184);
@@ -150,71 +153,75 @@ const SMOKE_FRAG = `
 function Smoke({ reduce }) {
   const ref = useRef(null);
   useEffect(() => {
+    // (made once the rest of the page is up, never while the gate is loading)
     const c = ref.current;
-    const gl = c.getContext("webgl", { antialias: false, alpha: false, depth: false, powerPreference: "low-power" });
-    if (!gl) return;
-    const sh = (type, src) => {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      return s;
-    };
-    const prog = gl.createProgram();
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, SMOKE_VERT));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, SMOKE_FRAG));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
-    gl.useProgram(prog);
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const aPos = gl.getAttribLocation(prog, "aPos");
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-    const uTime = gl.getUniformLocation(prog, "uTime");
-    const uAspect = gl.getUniformLocation(prog, "uAspect");
-
-    // drawn at half size and stretched: it's soft smoke, so nobody can tell, and it stays light
-    const fit = () => {
-      const r = c.getBoundingClientRect();
-      const k = PHONE ? 0.4 : 0.5;
-      c.width = Math.max(1, Math.round(r.width * k));
-      c.height = Math.max(1, Math.round(r.height * k));
-      gl.viewport(0, 0, c.width, c.height);
-      gl.uniform1f(uAspect, r.width / Math.max(1, r.height));
-    };
-    const draw = (now) => {
-      gl.uniform1f(uTime, now / 1000);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    };
-    let raf = 0;
-    let last = 0;
-    const frame = (now) => {
-      raf = requestAnimationFrame(frame);
-      if (now - last < 33) return;
-      last = now;
-      draw(now);
-    };
-    const io = new IntersectionObserver(([e]) => {
-      cancelAnimationFrame(raf);
-      if (!e.isIntersecting) return;
-      if (reduce) draw(20000);
-      else raf = requestAnimationFrame(frame);
-    });
-    io.observe(c);
-    const ro = new ResizeObserver(() => {
-      fit();
-      draw(performance.now());
-    });
-    ro.observe(c);
+    let end = () => {};
+    const cancel = whenNearOrQuiet(c, () => {
+      const gl = c.getContext("webgl", { antialias: false, alpha: false, depth: false, powerPreference: "low-power" });
+      if (!gl) return;
+      const stop = buildProgram(gl, SMOKE_VERT, SMOKE_FRAG, (prog) => {
+        end = smokeLoop(c, gl, prog, reduce);
+      });
+      end = stop;
+    }, 5000);
     return () => {
-      cancelAnimationFrame(raf);
-      io.disconnect();
-      ro.disconnect();
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      cancel();
+      end();
     };
   }, [reduce]);
   return <canvas className="rv-smoke" ref={ref} aria-hidden="true" />;
+}
+
+function smokeLoop(c, gl, prog, reduce) {
+  gl.useProgram(prog);
+  bindNoise(gl, prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  const uTime = gl.getUniformLocation(prog, "uTime");
+  const uAspect = gl.getUniformLocation(prog, "uAspect");
+
+  // drawn at half size and stretched: it's soft smoke, so nobody can tell, and it stays light
+  const fit = () => {
+    const r = c.getBoundingClientRect();
+    const k = PHONE ? 0.4 : 0.5;
+    c.width = Math.max(1, Math.round(r.width * k));
+    c.height = Math.max(1, Math.round(r.height * k));
+    gl.viewport(0, 0, c.width, c.height);
+    gl.uniform1f(uAspect, r.width / Math.max(1, r.height));
+  };
+  const draw = (now) => {
+    gl.uniform1f(uTime, now / 1000);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  let raf = 0;
+  let last = 0;
+  const frame = (now) => {
+    raf = requestAnimationFrame(frame);
+    if (now - last < 33) return;
+    last = now;
+    draw(now);
+  };
+  const io = new IntersectionObserver(([e]) => {
+    cancelAnimationFrame(raf);
+    if (!e.isIntersecting) return;
+    if (reduce) draw(20000);
+    else raf = requestAnimationFrame(frame);
+  });
+  io.observe(c);
+  const ro = new ResizeObserver(() => {
+    fit();
+    draw(performance.now());
+  });
+  ro.observe(c);
+  return () => {
+    cancelAnimationFrame(raf);
+    io.disconnect();
+    ro.disconnect();
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -389,7 +396,10 @@ function Reel({ reel, index, on, show, live, wake, reduce, register }) {
   };
 
   const p = dur ? t / dur : 0;
-  const pipOk = typeof document !== "undefined" && document.pictureInPictureEnabled;
+  // (found out after the page has come alive: the page is built ahead of time without this button,
+  // and if the first render disagreed with it React would throw the whole page away and rebuild it)
+  const [pipOk, setPipOk] = useState(false);
+  useEffect(() => setPipOk(!!document.pictureInPictureEnabled), []);
   return (
     <article className={`rv-item rv-${index + 1}${on ? " on" : ""}${playing ? " playing" : ""}`} data-reel={reel.id} aria-hidden={!on}>
       {/* its row: name, tag, place */}

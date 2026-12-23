@@ -39,8 +39,8 @@ const BRAND_CSS =
   `font-family:var(--font-body),system-ui,sans-serif;font-synthesis:weight style;letter-spacing:normal}`;
 
 const SCENE_IMAGES = [
-  "/hero/david-chrome.webp",
-  "/hero/david-normal.webp",
+  "/hero/david-dust.webp",
+  "/hero/david-depth.webp",
   "/pack/outside.webp",
   "/pack/inside.webp",
   "/pack/outside-emboss.webp",

@@ -83,9 +83,15 @@ h1, h2, h3, .display {
   color: var(--cream);
   --gx: 0; --gy: 0;
 }
-.gate-liquid { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* hidden until the gate knows whether to ask or just load; its entrance animation reveals them */
-.gate-side > *, .gate-letter { opacity: 0; }
+.gate-liquid { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 0.9s; }
+/* the entrance: letters rise one by one, then the question. It's plain CSS so it plays as soon as
+   the page arrives, without waiting for any code; the way out (Gate.jsx) takes over from it. */
+.gate-letter { animation: gateLetter 1.1s cubic-bezier(.16, 1, .3, 1) calc(0.1s + var(--i) * 0.07s) backwards; }
+.gate-side > * { animation: gateRise 0.8s cubic-bezier(.22, 1, .36, 1) 0.35s backwards; }
+.gate-side > * + * { animation-delay: 0.42s; }
+.gate.leaving .gate-letter, .gate.leaving .gate-side > * { animation: none; }
+@keyframes gateLetter { from { transform: translateY(110%) skewX(-8deg); opacity: 0; filter: blur(14px); } }
+@keyframes gateRise { from { transform: translateY(20px); opacity: 0; } }
 .gate-grain {
   position: absolute; inset: -50%; pointer-events: none;
   opacity: 0.08; mix-blend-mode: overlay;
@@ -782,13 +788,11 @@ html[data-pack-view="in"] .desk-card-view i::after { transform: scaleX(1); }
   .wall-burn i { display: none; }
   .wall-burn .wb-ember { animation: none; }
 }
-/* phones: the ember along the edge glows steadily (flickering it redraws the whole blurred edge
-   every frame), and a third of the sparks drift up, slower and softer */
-@media (max-width: 759px) {
-  .wall-burn .wb-ember { animation: none; opacity: 0.9; }
-  .wall-burn i { animation-duration: calc(var(--t) * 1.6); animation-timing-function: cubic-bezier(.25, .6, .35, 1); will-change: transform, opacity; }
-  .wall-burn i:not(:nth-child(3n + 2)) { display: none; }
-}
+/* the ember along the edge glows steadily (flickering it redraws the whole blurred edge every
+   frame), and a third of the sparks drift up, slow and soft */
+.wall-burn .wb-ember { animation: none; opacity: 0.9; }
+.wall-burn i { animation-duration: calc(var(--t) * 1.6); animation-timing-function: cubic-bezier(.25, .6, .35, 1); will-change: transform, opacity; }
+.wall-burn i:not(:nth-child(3n + 2)) { display: none; }
 
 /* a piece's details (the lounge's desk cards) */
 .includes { font-size: clamp(17px, 1.6vw, 24px); font-weight: 600; }
@@ -1476,9 +1480,9 @@ body { font-synthesis: none; letter-spacing: 0; }
 em { font-weight: 600; }
 /* the thinker's story: Archivo SemiBold Italic, with the sign-off in Only Organic */
 
-/* Phones: a frosted blur behind a small label or button over the live 3D has to be worked out
-   again on every frame; a slightly denser tint looks the same for a fraction of the work. */
-@media (max-width: 759px) {
+/* A frosted blur behind a small label or button over the live 3D has to be worked out again on
+   every frame; a slightly denser tint looks the same for a fraction of the work. */
+@media all {
   .callout > div { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(13, 10, 22, 0.86); }
   .desk-rail button { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(13, 10, 22, 0.74); }
   .rv-btn, .rv-tray { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(13, 10, 22, 0.84); }

@@ -67,6 +67,18 @@ export function schedulePaint(paint) {
   });
 }
 
+// For the long paintings (tens of thousands of strokes): `await breathe(ctx)` every few hundred
+// strokes hands the page back for a moment once this turn has had its share, so scrolling stays
+// smooth. (Reading a pixel makes the strokes so far really happen now, rather than all at the end.)
+const TURN = 9; // ms
+let turn = 0;
+export async function breathe(ctx) {
+  ctx.getImageData(0, 0, 1, 1);
+  if (performance.now() - turn < TURN) return;
+  await new Promise((go) => setTimeout(go, 12));
+  turn = performance.now();
+}
+
 // A canvas texture that paints itself once fonts and the logo are ready.
 export function makeTexture(w, h, paint, { srgb = true, repeat } = {}) {
   const canvas = document.createElement("canvas");
@@ -80,7 +92,7 @@ export function makeTexture(w, h, paint, { srgb = true, repeat } = {}) {
     tex.repeat.set(repeat[0], repeat[1]);
   }
   tex.userData.done = ready()
-    .then(() => schedulePaint(() => paint(canvas.getContext("2d"), w, h)))
+    .then(() => schedulePaint(() => paint(canvas.getContext("2d", { willReadFrequently: true }), w, h)))
     .then(() => {
       tex.needsUpdate = true;
       tex.userData.painted = true;

@@ -16,7 +16,7 @@
 //   - drag a focused product to spin it; click a focused pack to fold it shut or open it up
 import { Suspense, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, MeshReflectorMaterial, RoundedBox, useTexture } from "@react-three/drei";
+import { Environment, Lightformer, RoundedBox, useTexture } from "@react-three/drei";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import * as THREE from "three";
 import { scroll, ease, seg, lerp } from "@/lib/store";
@@ -28,6 +28,8 @@ import {
   tanLeatherTexture, leatherBumpTexture, monsteraTexture, scrollworkTexture, loungeRugTexture, floorboardTexture,
   paintTV, tvTexture, TV,
 } from "./loungeTextures";
+import { warmGently, materialJob, ROOM_LAYER } from "@/lib/warm";
+import { SHOT } from "./roomCamera";
 import { Logo3D } from "./Logo3D";
 import { FoldPack } from "./FoldPack";
 import { steamVert, steamFrag, hazeFrag } from "./shaders";
@@ -38,6 +40,7 @@ import { steamVert, steamFrag, hazeFrag } from "./shaders";
 const FLOOR = -1.9;
 const TABLE = { w: 6.6, d: 3.8, c: 0.62, glass: 0.07, skirt: 0.36, shelf: -1.22 };
 const WALLS = { back: -7.4, front: 10.5, side: 10.8, ceil: 6.2 };
+const _a = new THREE.Vector3();
 const TV_AT = [-1.6, FLOOR, -5.6];
 const ASHTRAY = [0.1, 0, -0.32];
 const CONSOLE = [-1.3, 0, -1.2];
@@ -54,132 +57,6 @@ const pressAt = { x: 0, y: 0 };
 const dragged = (e) => Math.hypot(e.nativeEvent.clientX - pressAt.x, e.nativeEvent.clientY - pressAt.y) > 6;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/* ------------------------------------------------------------------ */
-/* Camera: a tour round the table                                       */
-/* ------------------------------------------------------------------ */
-// Each product is shot from outside the table, looking in across it, a little to one side
-// (a three-quarter view), so every stop has a different part of the room behind it.
-const QUARTER = 0.2;
-const SHOT = LAYOUT.map(({ pos: p }) => {
-  const az = Math.atan2(p[0], p[2]) + QUARTER;
-  const u = [Math.sin(az), Math.cos(az)];
-  return { u, right: [u[1], -u[0]], face: az };
-});
-const productShot = (i) => {
-  const { pos: p, type } = LAYOUT[i];
-  const L = LIFT[type];
-  const dist = type === "tray" ? 2.25 : 1.8;
-  const { u, right } = SHOT[i];
-  // the product sits left of centre, clear of the card on the right
-  const side = 0.3;
-  return {
-    pos: [p[0] + u[0] * dist + right[0] * side, L + dist * 0.45, p[2] + u[1] * dist + right[1] * side],
-    look: [p[0] + right[0] * side, L + 0.05, p[2] + right[1] * side],
-    fov: 40,
-    wide: false,
-    // (undone on narrow screens, where the card sits below instead)
-    shift: [right[0] * side, 0, right[1] * side],
-  };
-};
-const fromPolar = (az, r, y) => [Math.sin(az) * r, y, Math.cos(az) * r];
-// down out of the smoke, spiralling in over the table
-const ENTRY = { pos: fromPolar(-3.0, 4.6, 5.3), look: [0, -0.5, 0], fov: 62, wide: true };
-// the whole table from above, three-quarters on, like a security camera in the corner
-const OVERVIEW_A = { pos: fromPolar(-1.95, 7.6, 4.4), look: [0, -0.35, 0], fov: 42, wide: true };
-const OVERVIEW_B = { pos: fromPolar(-1.6, 7.4, 4.1), look: [0, -0.3, 0], fov: 42, wide: true };
-// back up and out over the table, still turning
-const FINALE = { pos: fromPolar(5.75, 8.2, 4.8), look: [0, -0.2, 0], fov: 44, wide: true };
-const OUTRO = { pos: fromPolar(6.9, 9.0, 6.0), look: [0, -0.4, 0], fov: 46, wide: true };
-const KEYS = [
-  { d: DESK.enter, s: ENTRY },
-  { d: DESK.overview[0], s: OVERVIEW_A },
-  { d: DESK.overview[1], s: OVERVIEW_B },
-  ...DESK.centers.flatMap((c, i) => {
-    const s = productShot(i);
-    return [
-      { d: c - DESK.hold, s },
-      { d: c + DESK.hold, s },
-    ];
-  }),
-  { d: DESK.finale, s: FINALE },
-  { d: 1, s: OUTRO },
-];
-// the camera's bearing round the table at each key, unwound so it only ever turns one way
-{
-  let prev = -Infinity;
-  KEYS.forEach((k) => {
-    let a = Math.atan2(k.s.pos[0], k.s.pos[2]);
-    while (a < prev - 0.001) a += Math.PI * 2;
-    k.az = a;
-    prev = a;
-  });
-}
-
-const _a = new THREE.Vector3();
-const _b = new THREE.Vector3();
-const _c = new THREE.Vector3();
-const _up = new THREE.Vector3(0, 1, 0);
-// a shot's pose for this screen shape: on narrow screens step back (and up) so the subject fits
-function framed(s, aspect, pos, look) {
-  const narrow = aspect < 1;
-  const back = s.wide ? Math.min(1.7, Math.max(1, 1.15 / aspect)) : Math.min(1.9, Math.max(1, 0.95 / aspect));
-  look.set(...s.look);
-  pos.set(...s.pos);
-  if (narrow && s.shift) {
-    look.x -= s.shift[0];
-    look.z -= s.shift[2];
-    pos.x -= s.shift[0];
-    pos.z -= s.shift[2];
-  }
-  pos.sub(look).multiplyScalar(back).add(look);
-  // (and aim a little low, so the product sits above the card)
-  if (narrow && !s.wide) look.y -= 0.3;
-}
-// polar about the middle of the table: bearing, distance out, height
-function toPolar(v, near) {
-  let az = Math.atan2(v.x, v.z);
-  az += Math.PI * 2 * Math.round((near - az) / (Math.PI * 2));
-  return [az, Math.hypot(v.x, v.z), v.y];
-}
-
-// Writes the camera pose for dive progress d into out.pos / out.look (world space) and returns the fov.
-export function roomCamera(d, aspect, out) {
-  let i = 0;
-  while (i < KEYS.length - 2 && d > KEYS[i + 1].d) i++;
-  const A = KEYS[i];
-  const Bk = KEYS[i + 1];
-  const k = ease(seg(d, A.d, Bk.d));
-  framed(A.s, aspect, out.pos, out.look);
-  framed(Bk.s, aspect, _a, _b);
-  // swing round the table rather than cutting across it, craning up and out mid-move so the
-  // camera clears the TV and the sofas, then settling in on the next shot
-  const [az0, r0, y0] = toPolar(out.pos, A.az);
-  const [az1, r1, y1] = toPolar(_a, Bk.az);
-  const moving = A.s !== Bk.s;
-  const crane = moving ? Math.sin(Math.PI * k) : 0;
-  const between = moving && !A.s.wide && !Bk.s.wide ? 1 : moving ? 0.55 : 0;
-  const az = lerp(az0, az1, k);
-  const r = lerp(r0, r1, k) + crane * 0.7 * between;
-  const y = lerp(y0, y1, k) + crane * 2.1 * between;
-  out.pos.set(Math.sin(az) * r, y, Math.cos(az) * r);
-  out.look.lerp(_b, k);
-  out.look.y += crane * 0.25 * between;
-  // a slow arc round the product while the camera holds on it, like a turntable shot
-  let arc = 0;
-  DESK.centers.forEach((c, n) => {
-    arc += focusAmount(n, d) * Math.max(-1, Math.min(1, (d - c) / (DESK.hold + 0.04))) * 0.22;
-  });
-  if (arc) out.pos.sub(out.look).applyAxisAngle(_up, arc).add(out.look);
-  const close = lerp(A.s.wide ? 0 : 1, Bk.s.wide ? 0 : 1, k);
-  // the pointer nudges it, sideways to the way it's looking
-  _c.copy(out.look).sub(out.pos).cross(_up).normalize();
-  out.pos.addScaledVector(_c, scroll.mouse.x * lerp(0.4, 0.16, close));
-  out.pos.y += scroll.mouse.y * lerp(0.25, 0.1, close);
-  out.pos.add(_a.set(...ROOM));
-  out.look.add(_a.set(...ROOM));
-  const narrowFov = aspect < 1 && (A.s.wide || Bk.s.wide) ? lerp(1.12, 1, close) : 1;
-  return lerp(A.s.fov, Bk.s.fov, k) * narrowFov;
-}
 
 /* ------------------------------------------------------------------ */
 /* Small geometry helpers                                               */
@@ -564,27 +441,8 @@ function CoffeeTable() {
   }, []);
   return (
     <group>
-      {/* the top: a reflective sheet of black glass (true reflections on bigger screens) */}
-      <mesh geometry={top} position={[0, -0.0005, 0]} receiveShadow>
-        {LOW ? (
-          <primitive object={mats.glass} attach="material" />
-        ) : (
-          <MeshReflectorMaterial
-            color="#0b0b0e"
-            roughness={0.12}
-            metalness={0.35}
-            blur={[260, 90]}
-            resolution={1024}
-            mixBlur={0.7}
-            mixStrength={4.2}
-            mirror={0.92}
-            depthScale={0.4}
-            minDepthThreshold={0.4}
-            maxDepthThreshold={1.2}
-            envMapIntensity={0.9}
-          />
-        )}
-      </mesh>
+      {/* the top: a polished sheet of black glass, catching the room's lights */}
+      <mesh geometry={top} material={mats.glass} position={[0, -0.0005, 0]} receiveShadow />
       <mesh geometry={slab} material={mats.edge} castShadow />
       <mesh geometry={skirt} material={mats.scroll} castShadow />
       <mesh geometry={shelf} material={mats.shelf} receiveShadow />
@@ -688,8 +546,11 @@ function Sofa({ width = 8.4, seats = 3, pillows = [], ...props }) {
 /* ------------------------------------------------------------------ */
 function TVSet(props) {
   const screen = useRef();
-  const tex = useMemo(() => tvTexture(), []);
-  const paint = useRef({ at: -1, focus: -2, blink: -1 });
+  // two pictures, without and with PRESS START, swapped to make it blink: repainting one twice a
+  // second meant sending the whole screen to the graphics chip again each time
+  const pics = useMemo(() => [tvTexture(), tvTexture()], []);
+  const tex = pics[0];
+  const painted = useRef([-2, -2]); // which product each one shows
   const geo = useMemo(() => {
     // the tube's back: a box that narrows toward the wall
     const back = new THREE.BoxGeometry(3.5, 2.7, 1.7, 1, 1, 1);
@@ -721,18 +582,16 @@ function TVSet(props) {
     [tex]
   );
   useFrame((state) => {
-    // repaint when the product on stage changes, and for the blinking PRESS START
-    const t = state.clock.elapsedTime;
-    const blink = Math.floor(t * 1.6) % 2;
+    const k = Math.floor(state.clock.elapsedTime * 1.6) % 2;
+    mats.screen.emissiveMap = pics[k];
+    // repainted only when the product on stage changes
     const focus = deskState.focus;
-    const pr = paint.current;
-    if (focus === pr.focus && blink === pr.blink) return;
-    pr.focus = focus;
-    pr.blink = blink;
-    const ctx = tex.image.getContext("2d");
+    if (painted.current[k] === focus) return;
+    painted.current[k] = focus;
+    const ctx = pics[k].image.getContext("2d", { willReadFrequently: true });
     const p = focus >= 0 ? products[focus] : null;
-    paintTV(ctx, { product: p ? `${p.name} ${p.name2}` : null, time: t });
-    tex.needsUpdate = true;
+    paintTV(ctx, { product: p ? `${p.name} ${p.name2}` : null, press: k === 1 });
+    pics[k].needsUpdate = true;
   });
   return (
     <group {...props}>
@@ -889,7 +748,6 @@ function Controller({ cable, ...props }) {
 function Ashtray(props) {
   const smoke = useRef();
   const ember = useRef();
-  const glow = useRef();
   const { camera } = useThree();
   const geo = useMemo(() => {
     const prof = [
@@ -934,7 +792,6 @@ function Ashtray(props) {
     smoke.current.rotation.y = Math.atan2(camera.position.x - _a.x, camera.position.z - _a.z);
     const f = 0.75 + Math.sin(t * 7.3) * 0.12 + Math.sin(t * 13.1) * 0.08;
     ember.current.scale.setScalar(f);
-    if (glow.current) glow.current.intensity = 0.5 * f;
   });
   return (
     <group {...props}>
@@ -965,7 +822,6 @@ function Ashtray(props) {
         <mesh ref={ember} position={[-0.35, 0.04, 0]} material={mats.ember}>
           <sphereGeometry args={[0.03, 12, 10]} />
         </mesh>
-        {!LOW && <pointLight ref={glow} position={[-0.35, 0.08, 0]} color="#ff6a2a" intensity={0.5} distance={1.4} decay={2} />}
         {/* the smoke, rising off the tip */}
         <group position={[-0.35, 0.06, 0]}>
           <mesh ref={smoke} position={[0, 1.25, 0]} material={mats.smoke}>
@@ -1210,7 +1066,7 @@ function Shell() {
 const PUFFS = (() => {
   let s = 3;
   const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-  return Array.from({ length: LOW ? 7 : 11 }, (_, k) => {
+  return Array.from({ length: 7 }, (_, k) => {
     const a = rnd() * Math.PI * 2;
     const r = 1.5 + rnd() * 5;
     // most hang where the camera comes down; a few stay up near the ceiling for good
@@ -1265,6 +1121,7 @@ function Haze() {
 // product the camera is on. They exist the whole time (so shaders never recompile mid-scroll)
 // but only shine in the room.
 function LoungeLights() {
+  const beat = useRef(false);
   const key = useRef();
   const keyTarget = useRef();
   const tv = useRef();
@@ -1316,7 +1173,9 @@ function LoungeLights() {
     hero.current.intensity = room * heroAmt.current * 46;
     blue.current.intensity = room * 9;
     fill.current.intensity = room * 0.55;
-    gl.shadowMap.autoUpdate = room > 0;
+    // (every other frame: nothing in here moves fast enough to show it)
+    gl.shadowMap.autoUpdate = false;
+    if (room > 0 && (beat.current = !beat.current)) gl.shadowMap.needsUpdate = true;
     if (scene.fog) {
       scene.fog.near = lerp(12, 14, room);
       scene.fog.far = lerp(62, 46, room);
@@ -1335,7 +1194,7 @@ function LoungeLights() {
         intensity={0}
         color="#ffe3c4"
         castShadow
-        shadow-mapSize={LOW ? [1024, 1024] : [2048, 2048]}
+        shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0002}
         shadow-normalBias={0.02}
         shadow-camera-near={1}
@@ -1358,16 +1217,16 @@ function LoungeLights() {
 /* ------------------------------------------------------------------ */
 /* The lounge                                                           */
 /* ------------------------------------------------------------------ */
-// Phones build the room a piece at a time (the shell and table, then the sofas, the TV and
-// plants, the things on the table, then each product), one piece whenever the thumb is resting,
-// so the page never locks up for seconds while the hero is on screen. Nearing the dive, the rest
-// is built straight away. Bigger screens build it all at once, as before.
+// The room is built a piece at a time (the shell and table, then the sofas, the TV and plants,
+// the things on the table, then each product), one piece whenever the scroll is resting, so the
+// page never locks up while the hero is on screen. Nearing the dive, the rest is built straight
+// away.
 const STAGES = 4 + LAYOUT.length;
+const REFLECT = 0.4; // how strong the reflections are
 function useStages() {
-  const [n, setN] = useState(PHONE ? 1 : STAGES);
+  const [n, setN] = useState(1);
   const lastScroll = useRef(0);
   useEffect(() => {
-    if (!PHONE) return;
     const on = () => (lastScroll.current = performance.now());
     window.addEventListener("scroll", on, { passive: true });
     window.addEventListener("touchmove", on, { passive: true });
@@ -1433,11 +1292,56 @@ export function Lounge() {
   // Upload the room's textures and compile its shaders well before the reveal, so it doesn't
   // stutter, but a little at a time so the hero above keeps its frame rate: one texture per
   // frame as each finishes painting, then the shaders once they're all up.
-  const warm = useRef({ i: 0, done: false, wait: 0 });
+  const warmTarget = useMemo(() => new THREE.WebGLRenderTarget(1, 1), []);
+  const nearly = () => scroll.story > 0.55 || scroll.dive > 0;
+  const warm = useRef({ i: 0, begun: false, compiled: false, done: false });
+  const raycaster = useThree((s) => s.raycaster);
+
+  // the room lives on its own layer, seen only from inside it (lib/warm.js)
+  const all = useRef();
+  const inside = useRef(false);
+  const onLayer = () => all.current?.traverse((o) => o.layers.set(ROOM_LAYER));
+  useLayoutEffect(onLayer, [stage]);
+  useEffect(() => {
+    raycaster.layers.enable(ROOM_LAYER);
+    return () => camera.layers.disable(ROOM_LAYER);
+  }, [raycaster, camera]);
+
+  // the reflections. Their shaders are made ready first, then they're kept out of the scene until
+  // everything that will reflect them is ready too, and faded in.
+  const env = useRef({ map: null, on: false });
+  const [reflect, setReflect] = useState(false);
+  useEffect(() => {
+    const light = new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide });
+    return warmGently(gl, [materialJob([light], camera, warmTarget)], () => setReflect(true));
+  }, [gl, camera, warmTarget]);
+
+  useFrame((_, dt) => {
+    const now = scroll.dive >= DESK.enter - 0.004;
+    if (now !== inside.current) {
+      inside.current = now;
+      if (now) onLayer();
+      camera.layers[now ? "enable" : "disable"](ROOM_LAYER);
+    }
+    const e = env.current;
+    if (scene.environment && !e.map) e.map = scene.environment;
+    if (e.map && !e.on) {
+      e.on = now || !!window.__sceneWarm;
+      scene.environment = e.on ? e.map : null;
+      scene.environmentIntensity = now ? REFLECT : 0;
+    } else if (e.on && scene.environmentIntensity < REFLECT)
+      scene.environmentIntensity = Math.min(REFLECT, scene.environmentIntensity + dt * 0.3);
+  });
+
+  // (the textures and the shaders get ready side by side)
   useFrame(() => {
     const w = warm.current;
-    if (w.done || stage < STAGES) return;
-    if (w.wait-- > 0) return;
+    if (w.done || stage < STAGES || !env.current.map) return;
+    if (!w.begun) {
+      w.begun = true;
+      if (typeof requestIdleCallback === "function") requestIdleCallback(begin, { timeout: 300 });
+      else setTimeout(begin, 50);
+    }
     const t = madeTextures[w.i];
     if (t) {
       if (!t.userData.painted) return;
@@ -1445,41 +1349,55 @@ export function Lounge() {
       w.i++;
       return;
     }
+    if (!w.compiled) return;
     w.done = true;
-    // (compile() skips hidden objects, and the smoke veil and haze are hidden until the
-    // transition, so everything is shown just for the call)
-    const go = () => {
-      const hidden = [];
-      scene.traverse((o) => {
-        if (!o.visible) {
-          hidden.push(o);
-          o.visible = true;
-        }
-      });
-      try {
-        gl.compile(scene, camera);
-      } finally {
-        hidden.forEach((o) => (o.visible = false));
-      }
-    };
-    // compile() starts every program without waiting on it (the driver links them in the
-    // background). compileAsync's readiness poll throws if a material is disposed meanwhile.
-    if (typeof requestIdleCallback === "function") requestIdleCallback(go, { timeout: 800 });
-    else setTimeout(go, 50);
+    window.__sceneWarm = true;
+    window.dispatchEvent(new Event("scene:warm"));
   });
+  const go = () => {
+    onLayer();
+    const map = env.current.map;
+    const within = camera.clone(); // sees the room, and so its lights
+    within.layers.enable(ROOM_LAYER);
+    const above = camera.clone();
+    above.layers.disable(ROOM_LAYER);
+    const jobs = [{ object: all.current, camera: within, scene, env: map }];
+    scene.children.forEach((c) => {
+      let lit = false;
+      c.traverse((o) => (lit ||= o.isLight));
+      if (!lit && c !== all.current) jobs.push({ object: c, camera: above, scene, env: map });
+    });
+    // the shadows' own shaders
+    const depth = [THREE.BackSide, THREE.DoubleSide].map((side) => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side }));
+    jobs.push({ ...materialJob(depth, within, warmTarget), scene });
+    warmGently(gl, jobs, () => (warm.current.compiled = true), nearly);
+  };
+    // softening the reflections takes a slow shader of three.js's own: get it ready, then the rest
+    const begin = () => {
+    let blur = [];
+    try {
+      const soft = new THREE.PMREMGenerator(gl);
+      soft._setSize(LOW ? 128 : 256);
+      soft._allocateTargets().dispose();
+      soft.compileCubemapShader();
+      blur = [soft._blurMaterial, soft._cubemapMaterial];
+    } catch (e) {} // (it only makes for a smoother load)
+    warmGently(gl, blur.length ? [materialJob(blur, camera, warmTarget)] : [], go, nearly);
+  };
 
   const cable = (from, to, sag) => [from, [lerp(from[0], to[0], 0.3), 0.014, lerp(from[2], to[2], 0.3) + sag], [lerp(from[0], to[0], 0.7), 0.014, lerp(from[2], to[2], 0.7) + sag * 0.6], to];
   return (
     <>
       {/* reflections: the TV's glow, a warm light overhead, coral and violet off to the sides */}
-      <Environment resolution={LOW ? 128 : 256} environmentIntensity={0.4}>
+      {reflect && <Environment resolution={LOW ? 128 : 256}>
         <color attach="background" args={["#08070c"]} />
         <Lightformer form="rect" intensity={3} color="#b8c4ff" position={[TV_AT[0], 1, -6]} scale={[4, 3, 1]} />
         <Lightformer form="circle" intensity={5} color="#ffd9a8" position={[0.4, 6, 0.8]} rotation-x={Math.PI / 2} scale={2} />
         <Lightformer form="rect" intensity={1.2} color="#ff6b5a" position={[9, 1, 4]} rotation-y={-Math.PI / 2} scale={[4, 4, 1]} />
         <Lightformer form="rect" intensity={1.4} color="#7d62e8" position={[-9, 2, -5]} rotation-y={Math.PI / 2} scale={[5, 5, 1]} />
         <Lightformer form="rect" intensity={0.6} color="#f3e8dc" position={[0, 2, 10]} rotation-y={Math.PI} scale={[10, 3, 1]} />
-      </Environment>
+      </Environment>}
+      <group ref={all}>
       <LoungeLights />
       <group position={ROOM}>
         <Shell />
@@ -1517,6 +1435,7 @@ export function Lounge() {
         <Haze />
         </>)}
         {LAYOUT.map((_, i) => stage > 4 + i && <ProductItem key={i} i={i} />)}
+      </group>
       </group>
     </>
   );

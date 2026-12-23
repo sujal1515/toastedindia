@@ -21,7 +21,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
-import { scroll, ease } from "@/lib/store";
+import { scroll, ease, perf } from "@/lib/store";
+import { heroJobs } from "@/lib/warm";
 import { heroLayout, DAVID_RATIO } from "@/lib/heroLayout";
 import { LOW, PHONE } from "@/lib/device";
 
@@ -31,20 +32,29 @@ const COUNT = PHONE ? 110000 : LOW ? 220000 : 420000;
 const ENTER = 3.6; // seconds the band of light takes to pass down him
 const FLOW_W = 96, FLOW_H = 128; // the dust's flow field over him (see flowFrag)
 
+// His pictures, made for the dust at the size it reads them:
+//   david-dust.webp   the poster cut-out (from david-chrome.webp, at half size)
+//   david-depth.webp  the volume map (david-normal.webp) as three grey pictures one above the
+//                     other, slope across, slope up, depth: kept grey so they pack small without
+//                     the colour smearing that roughens the depth
+const DUST = "/hero/david-dust.webp";
+const RELIEF = "/hero/david-depth.webp";
+
 // Where the grains go: an even scatter (jittered grid) over the inside of his outline, read from
-// the poster's alpha at half size, then shuffled, so that any first share of them is still an even
+// the poster's alpha, then shuffled, so that any first share of them is still an even
 // scatter over all of him (only as many are drawn as the screen has pixels for him). Returns their
 // uvs and four randoms each, and how much of the picture he covers.
 function scatter(img, nimg, count) {
-  const w = Math.round(img.width / 2), h = Math.round(img.height / 2);
+  const w = img.width, h = img.height;
   const c = document.createElement("canvas");
-  c.width = w; c.height = h;
+  c.width = w; c.height = h * 3;
   const g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(img, 0, 0, w, h);
   const a = g.getImageData(0, 0, w, h).data;
-  g.clearRect(0, 0, w, h);
-  g.drawImage(nimg, 0, 0, w, h);
-  const nm = g.getImageData(0, 0, w, h).data;
+  g.clearRect(0, 0, w, h * 3);
+  g.drawImage(nimg, 0, 0, w, h * 3);
+  const nm = g.getImageData(0, 0, w, h * 3).data;
+  const tile = w * h * 4;
   let inside = 0;
   for (let i = 3; i < a.length; i += 4) if (a[i] > 127) inside++;
   const cover = inside / (w * h);
@@ -59,18 +69,23 @@ function scatter(img, nimg, count) {
     uv[n * 2] = px / w; uv[n * 2 + 1] = py / h;
     const at = (Math.floor(py) * w + Math.floor(px)) * 4;
     for (let k = 0; k < 4; k++) col[n * 4 + k] = a[at + k];
-    for (let k = 0; k < 3; k++) nrm[n * 3 + k] = nm[at + k];
+    for (let k = 0; k < 3; k++) nrm[n * 3 + k] = nm[at + k * tile];
     pos[n * 3] = px / w - 0.5; pos[n * 3 + 1] = 0.5 - py / h;
     for (let k = 0; k < 4; k++) rnd[n * 4 + k] = r();
     n++;
   }
+  const order = new Uint32Array(n);
+  for (let i = 0; i < n; i++) order[i] = i;
   for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(r() * (i + 1));
-    for (const [arr, k] of [[uv, 2], [rnd, 4], [pos, 3], [col, 4], [nrm, 3]]) for (let q = 0; q < k; q++) {
-      const t = arr[i * k + q]; arr[i * k + q] = arr[j * k + q]; arr[j * k + q] = t;
-    }
+    const j = Math.floor(r() * (i + 1)), t = order[i];
+    order[i] = order[j]; order[j] = t;
   }
-  return { n, uv: uv.subarray(0, n * 2), rnd: rnd.subarray(0, n * 4), pos: pos.subarray(0, n * 3), col: col.subarray(0, n * 4), nrm: nrm.subarray(0, n * 3), cover };
+  const mix = (from, k) => {
+    const to = new from.constructor(n * k);
+    for (let i = 0; i < n; i++) for (let q = 0, o = order[i] * k; q < k; q++) to[i * k + q] = from[o + q];
+    return to;
+  };
+  return { n, uv: mix(uv, 2), rnd: mix(rnd, 4), pos: mix(pos, 3), col: mix(col, 4), nrm: mix(nrm, 3), cover };
 }
 
 const vert = /* glsl */ `
@@ -89,6 +104,7 @@ const vert = /* glsl */ `
   uniform mat3 uRot;
   uniform vec2 uPtr;
   uniform float uAspect;
+  uniform float uStir;     // 1 while the pointer has lately pushed the dust about
   uniform sampler2D uFlow; // how far the pointer has pushed the dust here (xy), and how fast (zw)
   varying vec4 vCol;
 
@@ -112,17 +128,22 @@ const vert = /* glsl */ `
     vec3 col = aCol.rgb * (0.9 + 0.2 * max(dot(n, Lk), 0.0));
     col *= 0.94 + 0.12 * sin(uTime * 2.1 + aRnd.y * 30.0) * aRnd.z;
 
+    vec3 pos = target;
+    float alpha = aCol.a, size = 1.0, pe = 1.0, lv = 0.0;
+    // (each part below is skipped while it isn't happening: once he has gathered and nobody has
+    // touched him, all that's left is the shimmer)
+    if (uIntro < 1.0) {
     // --- coming in: a cloud of dust, gathered into him by a band of light passing down him ---
     float it = uIntro * uIntro * (3.0 - 2.0 * uIntro);
     float s = it * 1.45 - 0.2;                       // the band, in his height from the crown
     float p = clamp((s - aUv.y + (aRnd.x - 0.5) * 0.08 + 0.32) / 0.32, 0.0, 1.0);
-    float pe = 1.0 - pow(1.0 - p, 4.0);              // it lands softly
+    pe = 1.0 - pow(1.0 - p, 4.0);              // it lands softly
     // the dust: loosely round him, drifting slowly, weightless
     float ca = aRnd.y * 6.2832, cr = pow(aRnd.z, 0.65) * 0.72;
     vec3 cloud = vec3(cos(ca) * cr * 1.15, sin(ca) * cr * 0.9 + 0.05, (aRnd.w - 0.5) * 0.8);
     cloud += vec3(sin(uTime * 0.35 + aRnd.x * 30.0), cos(uTime * 0.3 + aRnd.y * 30.0), sin(uTime * 0.25 + aRnd.z * 30.0)) * 0.03;
     vec3 start = mix(target, cloud, 0.8 + aRnd.w * 0.2);
-    vec3 pos = mix(start, target, pe);
+    pos = mix(start, target, pe);
     // an easy arc on the way in, not a straight line
     pos.x += sin(pe * 3.1416) * (aRnd.z - 0.5) * 0.12;
     pos.z += sin(pe * 3.1416) * 0.08;
@@ -134,15 +155,17 @@ const vert = /* glsl */ `
     float tw0 = 0.6 + 0.4 * sin(uTime * (2.0 + aRnd.x * 3.0) + aRnd.y * 40.0);
     col = mix(vec3(0.8, 0.74, 1.0), col, smoothstep(0.5, 1.0, pe));
     col = mix(col, mix(vec3(1.0, 0.56, 0.44), vec3(1.0, 0.86, 0.64), aRnd.w), band * 0.85);
-    float alpha = aCol.a * mix(speck * 0.75 * tw0, 1.0, smoothstep(0.15, 0.9, pe)) * smoothstep(0.0, 0.1, uIntro);
-    float size = mix(1.0 + speck * 0.3, 1.0, pe) * (1.0 + band * 0.45);
+    alpha = aCol.a * mix(speck * 0.75 * tw0, 1.0, smoothstep(0.15, 0.9, pe)) * smoothstep(0.0, 0.1, uIntro);
+    size = mix(1.0 + speck * 0.3, 1.0, pe) * (1.0 + band * 0.45);
+    }
+    if (uLeave > 0.0) {
 
     // --- bursting: from between his eyes outward, swirling apart and rushing past us ---
     float nz = vnoise(aUv * vec2(4.0, 5.0) + 3.0);
     vec2 ctr = vec2(0.47, 0.36);                     // between his eyes, in his uv
     float rd = length((aUv - ctr) * vec2(uAspect, 1.0));
     float order = rd * 0.55 + nz * 0.3 + aRnd.z * 0.1;
-    float lv = clamp((uLeave * 1.5 - order) / 0.7, 0.0, 1.0);
+    lv = clamp((uLeave * 1.5 - order) / 0.7, 0.0, 1.0);
     float acc = lv * lv;                             // it gathers speed
     if (lv > 0.0) {
       vec2 c0 = vec2(ctr.x - 0.5, 0.5 - ctr.y);
@@ -160,6 +183,8 @@ const vert = /* glsl */ `
     // and it thins out: only a share of the grains fly all the way
     alpha *= 1.0 - step(uKeep, aRnd.w) * smoothstep(0.25, 0.6, lv);
     size *= 1.0 + front * 0.6;
+    }
+    if (uStir > 0.5) {
 
     // --- swept like dust: one look into the flow field the pointer stirs up ---
     vec2 fl = texture2D(uFlow, uv).xy;
@@ -174,6 +199,7 @@ const vert = /* glsl */ `
     pos.z += sweep.z;
     // dust catching the light as it's stirred up
     col = mix(col, vec3(1.0, 0.9, 0.78), min(sw * 2.5, 0.45) * pe * (1.0 - lv));
+    }
     // where the frame cuts his chest he thins out into dust, so he stands on his own as he rises
     alpha *= smoothstep(1.0, 0.92, aUv.y + (aRnd.w - 0.5) * 0.05);
 
@@ -255,7 +281,7 @@ const backFrag = /* glsl */ `
     float ga = glow * 0.26;
     vec2 su = (vUv - 0.5) * 1.14 + 0.5 - uShadow;
     float inside = step(0.0, su.x) * step(su.x, 1.0) * step(0.0, su.y) * step(su.y, 1.0);
-    float sh = texture2D(uMap, su, 4.0).a * inside * smoothstep(0.02, 0.2, su.y) * 0.5;
+    float sh = texture2D(uMap, su, 3.0).a * inside * smoothstep(0.02, 0.2, su.y) * 0.5;
     col = mix(col, vec3(0.03, 0.02, 0.07), sh / max(ga + sh, 0.001));
     gl_FragColor = vec4(col, max(ga, sh) * uShow);
   }
@@ -267,7 +293,7 @@ const backVert = /* glsl */ `
 
 export function HeroParticles() {
   const { camera, size, gl } = useThree();
-  const [map, nrm] = useTexture(["/hero/david-chrome.webp", "/hero/david-normal.webp"]);
+  const [map, nrm] = useTexture([DUST, RELIEF]);
   map.colorSpace = THREE.NoColorSpace;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   nrm.colorSpace = THREE.NoColorSpace;
@@ -275,7 +301,8 @@ export function HeroParticles() {
   const pts = useRef();
   const back = useRef();
   const look = useRef({ x: 0, y: 0 });
-  const born = useRef(-1);
+  const intro01 = useRef(0); // the entrance, 0..1
+  const stirred = useRef(1e3); // seconds since the pointer last pushed the dust
   // the pointer as the page sees it (mouse, pen, or a finger dragged across the screen), and the
   // strokes recorded from it
   const ptr = useRef({ x: 0, y: 0, seen: false, fresh: false });
@@ -321,11 +348,12 @@ export function HeroParticles() {
       uLeave: { value: 0 },
       uTime: { value: 0 },
       uSize: { value: 2 },
-      uGrow: { value: PHONE ? 3 : 5 },
-      uKeep: { value: PHONE ? 0.4 : 0.6 },
+      uGrow: { value: 3 },
+      uKeep: { value: 0.4 },
       uRot: { value: new THREE.Matrix3() },
       uPtr: { value: new THREE.Vector2() },
       uAspect: { value: DAVID_RATIO },
+      uStir: { value: 0 },
       uFlow: { value: null },
     }),
     [map, nrm]
@@ -357,6 +385,12 @@ export function HeroParticles() {
   }, [flow]);
   useEffect(() => () => (geometry.dispose(), material.dispose(), backMaterial.dispose()), [geometry, material, backMaterial]);
 
+  // everything the hero draws is compiled in the background while the gate is up; once it's ready
+  // the gate can open (ReadySignal in Scene.jsx)
+  useEffect(() => {
+    heroJobs.set("david", { object: flow.scene, camera: flow.cam, target: flow.rt?.[0] });
+  }, [flow]);
+
   useFrame((state, dt) => {
     const t = state.clock.elapsedTime;
     const W = size.width;
@@ -366,8 +400,9 @@ export function HeroParticles() {
     const L = heroLayout(W, H);
     const leave = scroll.heroLeave;
     // the entrance runs on its own clock from the moment the gate clears
-    if (born.current < 0 && scroll.intro > 0.001) born.current = t;
-    const intro = born.current < 0 ? 0 : Math.min(1, (t - born.current) / ENTER);
+    // (counted frame by frame: the canvas's own clock starts again whenever drawing is paused)
+    if (scroll.intro > 0.001) intro01.current = Math.min(1, intro01.current + Math.min(dt, 0.1) / ENTER);
+    const intro = intro01.current;
     const settled = ease(intro);
 
     // he turns to look at the pointer, with a slow idle sway
@@ -389,7 +424,9 @@ export function HeroParticles() {
     m.position.copy(tmp);
     m.quaternion.copy(camera.quaternion).multiply(q);
     m.scale.set(L.bw * k, L.bh * k, L.bh * k);
-    m.visible = leave < 0.999 && intro > 0;
+    // (drawn, see-through, in the frames before the gate opens too: that's what sends the grains to
+    // the graphics chip, so there's no hitch when he starts to gather)
+    m.visible = leave < 0.999 && (intro > 0 || !window.__sceneReady);
 
     tmp.set(cx, cy, -DZ - 0.6).applyQuaternion(camera.quaternion).add(camera.position);
     const b = back.current;
@@ -404,7 +441,7 @@ export function HeroParticles() {
     // pixels), each sized by how many are drawn
     const dpr = state.gl.getPixelRatio();
     const px = L.bw * L.bh * dpr * dpr * grains.cover;
-    const used = Math.min(grains.n, Math.max(30000, Math.round(px * (PHONE ? 1.1 : 1.8))));
+    const used = Math.min(grains.n, Math.max(30000, Math.round(px * (PHONE ? 1.1 : 1.8 - perf.k * 0.2))));
     geometry.setDrawRange(0, used);
     // (sized so the grains overlap about two and a half deep: a closed surface that's still grain)
     uniforms.uSize.value = Math.max(1.0, Math.sqrt((px * 2.6) / used));
@@ -435,11 +472,15 @@ export function HeroParticles() {
           fu.uVel.value.set((U - last.u) * DAVID_RATIO * k, (V - last.v) * k);
           if (fu.uVel.value.length() > 4) fu.uVel.value.setLength(4);
           fu.uOn.value = 1;
+          stirred.current = 0;
         }
       }
       tr.last = { u: U, v: V, t };
     }
-    if (flow.ok && m.visible) {
+    stirred.current += dt;
+    const stir = flow.ok && m.visible && stirred.current < 9; // (long settled again by then)
+    uniforms.uStir.value = stir ? 1 : 0;
+    if (stir) {
       const src = flow.rt[flow.i], dst = flow.rt[1 - flow.i];
       fu.uPrev.value = src.texture;
       const prev = state.gl.getRenderTarget();

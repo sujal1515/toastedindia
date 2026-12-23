@@ -1,3 +1,5 @@
+import { NOISE_GLSL } from "@/lib/glkit";
+
 export const noise = /* glsl */ `
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
   float vnoise(vec2 p){
@@ -6,6 +8,16 @@ export const noise = /* glsl */ `
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
   }
+  float fbm(vec2 p){
+    float v = 0.0, a = 0.5;
+    mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+    for (int i = 0; i < 5; i++){ v += a * vnoise(p); p = m * p; a *= 0.5; }
+    return v;
+  }
+`;
+
+// the same layered noise, over a vnoise read from a texture (lib/glkit.js)
+export const fbmGlsl = /* glsl */ `
   float fbm(vec2 p){
     float v = 0.0, a = 0.5;
     mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
@@ -49,6 +61,9 @@ export const bgVert = /* glsl */ `
   }
 `;
 
+// The smoke is soft, so it's worked out at a reduced size into a texture (bgFrag, with the smoke's
+// thickness in alpha), then stretched over the screen with the crisp parts, the halftone dots and
+// the film grain, added at full size (bgShowFrag). Same picture, a fraction of the work.
 export const bgFrag = /* glsl */ `
   precision highp float;
   varying vec2 vUv;
@@ -62,12 +77,12 @@ export const bgFrag = /* glsl */ `
   uniform vec3 uMid;
   uniform vec3 uHot;
   uniform vec3 uTrail[10];   // pointer smoke: x, y (in p units) and age in seconds
-  ${noise}
+  ${NOISE_GLSL}
+  ${fbmGlsl}
   mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
   void main(){
     vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
     float t = uTime * 0.06;
-    float r = length(p);
 
     // the pointer leaves puffs that swell, rise and fade; they thicken the smoke where they are
     float trail = 0.0;
@@ -107,12 +122,26 @@ export const bgFrag = /* glsl */ `
     float glow = smoothstep(0.75, 0.0, length(p - uMouse * vec2(uAspect, 1.0) * 0.5));
     col += uHot * (glow * 0.10 + trail * 0.06);
 
+    gl_FragColor = vec4(col, f);
+  }
+`;
+export const bgShowFrag = /* glsl */ `
+  precision highp float;
+  varying vec2 vUv;
+  uniform float uTime;
+  uniform float uAspect;
+  uniform sampler2D uSmoke;
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+  void main(){
+    vec4 s = texture2D(uSmoke, vUv);
+    vec3 col = s.rgb;
     // poster-style halftone dots
     vec2 g = vUv * vec2(uAspect, 1.0) * 90.0;
     float dots = smoothstep(0.32, 0.28, length(fract(g) - 0.5));
-    col += dots * 0.035 * smoothstep(0.3, 0.9, f);
+    col += dots * 0.035 * smoothstep(0.3, 0.9, s.a);
 
     // vignette + grain
+    float r = length((vUv - 0.5) * vec2(uAspect, 1.0));
     col *= 1.0 - 0.55 * smoothstep(0.35, 1.05, r);
     col += (hash(vUv * 900.0 + uTime) - 0.5) * 0.035;
 

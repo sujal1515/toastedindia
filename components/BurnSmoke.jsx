@@ -10,10 +10,12 @@
 //   burn.o  0..1 as the drop scrolls away and the footer comes up: the smoke lifts from the
 //           bottom up, just ahead of the footer.
 // Both are written by components/Site.jsx. WebGL, at half resolution, over the page; only drawn
-// while the transition is under way.
+// while the transition is under way. Its shader is a long one, so it's only made once the rest of
+// the page is up and quiet (or the visitor is getting near), never while the gate is loading.
 import { useEffect, useRef } from "react";
 import { burn } from "@/lib/store";
 import { PHONE } from "@/lib/device";
+import { NOISE_GLSL, bindNoise, buildProgram, whenNearOrQuiet } from "@/lib/glkit";
 
 const VERT = `attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
 const FRAG = /* glsl */ `
@@ -23,11 +25,8 @@ const FRAG = /* glsl */ `
   uniform float uB;
   uniform float uO;
   float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-  float noise(vec2 p){
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-  }
+  ${NOISE_GLSL}
+  #define noise vnoise
   float fbm(vec2 p){
     float v = 0.0, a = 0.5;
     for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; }
@@ -152,77 +151,85 @@ export default function BurnSmoke() {
   const ref = useRef(null);
   useEffect(() => {
     const canvas = ref.current;
-    const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false });
-    if (!gl) return;
-    const prog = gl.createProgram();
-    [
-      [gl.VERTEX_SHADER, VERT],
-      [gl.FRAGMENT_SHADER, FRAG],
-    ].forEach(([type, src]) => {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
-      gl.attachShader(prog, sh);
-    });
-    gl.bindAttribLocation(prog, 0, "aPos");
-    gl.linkProgram(prog);
-    gl.useProgram(prog);
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const uRes = gl.getUniformLocation(prog, "uRes");
-    const uTime = gl.getUniformLocation(prog, "uTime");
-    const uB = gl.getUniformLocation(prog, "uB");
-    const uO = gl.getUniformLocation(prog, "uO");
-
-    const size = () => {
-      // half the page's own size (phones too: their sharp screens would otherwise make it the
-      // full page size, four times the pixels, for soft smoke nobody can see the difference in)
-      const s = PHONE ? 0.5 : Math.min(1, (window.devicePixelRatio || 1) * 0.5);
-      canvas.width = Math.max(2, Math.round(window.innerWidth * s));
-      canvas.height = Math.max(2, Math.round(window.innerHeight * s));
-    };
-    size();
-    window.addEventListener("resize", size);
-
-    let raf;
-    let shown = null;
-    // eased toward the scroll values, so the fire moves on smoothly between wheel ticks
-    let b = burn.b;
-    let o = burn.o;
-    let last = performance.now();
-    const loop = (now) => {
-      raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      const k = 1 - Math.exp(-dt * 9);
-      b += (burn.b - b) * k;
-      o += (burn.o - o) * k;
-      if (Math.abs(burn.b - b) < 1e-4) b = burn.b;
-      if (Math.abs(burn.o - o) < 1e-4) o = burn.o;
-      const on = b > 0.001 && o < 0.999 && !document.hidden;
-      if (on !== shown) {
-        shown = on;
-        canvas.style.visibility = on ? "visible" : "hidden";
-      }
-      if (!on) return;
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform1f(uTime, now / 1000);
-      gl.uniform1f(uB, b);
-      gl.uniform1f(uO, o);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    };
-    raf = requestAnimationFrame(loop);
+    let end = () => {};
+    const start = () => (end = run(canvas) || end);
+    const cancel = whenNearOrQuiet(document.querySelector(".reels") || canvas, start, 7000);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", size);
+      cancel();
+      end();
     };
   }, []);
   return <canvas className="burn-smoke" ref={ref} aria-hidden="true" />;
+}
+
+function run(canvas) {
+  const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false });
+  if (!gl) return;
+  let end = () => {};
+  const cancel = buildProgram(gl, VERT, FRAG, (prog) => (end = burnLoop(canvas, gl, prog)));
+  return () => {
+    cancel();
+    end();
+  };
+}
+
+function burnLoop(canvas, gl, prog) {
+  gl.useProgram(prog);
+  bindNoise(gl, prog);
+  const at = gl.getAttribLocation(prog, "aPos");
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(at);
+  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  const uRes = gl.getUniformLocation(prog, "uRes");
+  const uTime = gl.getUniformLocation(prog, "uTime");
+  const uB = gl.getUniformLocation(prog, "uB");
+  const uO = gl.getUniformLocation(prog, "uO");
+
+  const size = () => {
+    // half the page's own size (phones too: their sharp screens would otherwise make it the
+    // full page size, four times the pixels, for soft smoke nobody can see the difference in)
+    const s = PHONE ? 0.5 : Math.min(1, (window.devicePixelRatio || 1) * 0.5);
+    canvas.width = Math.max(2, Math.round(window.innerWidth * s));
+    canvas.height = Math.max(2, Math.round(window.innerHeight * s));
+  };
+  size();
+  window.addEventListener("resize", size);
+
+  let raf;
+  let shown = null;
+  // eased toward the scroll values, so the fire moves on smoothly between wheel ticks
+  let b = burn.b;
+  let o = burn.o;
+  let last = performance.now();
+  const loop = (now) => {
+    raf = requestAnimationFrame(loop);
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    const k = 1 - Math.exp(-dt * 9);
+    b += (burn.b - b) * k;
+    o += (burn.o - o) * k;
+    if (Math.abs(burn.b - b) < 1e-4) b = burn.b;
+    if (Math.abs(burn.o - o) < 1e-4) o = burn.o;
+    const on = b > 0.001 && o < 0.999 && !document.hidden;
+    if (on !== shown) {
+      shown = on;
+      canvas.style.visibility = on ? "visible" : "hidden";
+    }
+    if (!on) return;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform1f(uTime, now / 1000);
+    gl.uniform1f(uB, b);
+    gl.uniform1f(uO, o);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  raf = requestAnimationFrame(loop);
+  return () => {
+    cancelAnimationFrame(raf);
+    window.removeEventListener("resize", size);
+  };
 }

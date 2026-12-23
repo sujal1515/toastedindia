@@ -9,6 +9,7 @@
 // It always asks: the site only opens when the visitor clicks "Yes".
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
+import { buildProgram } from "@/lib/glkit";
 
 // [letter, column, row] — reads T-O-A-S-T-E-D left to right, top to bottom
 const LETTERS = [
@@ -172,17 +173,20 @@ void main(){
 function startShader(canvas, uniforms) {
   const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: false });
   if (!gl) return () => {};
-  const compile = (type, src) => {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    return s;
+  // the ribbon fades in once its shader is ready; the question doesn't wait for it
+  let end = () => {};
+  const cancel = buildProgram(gl, VERT, FRAG, (prog) => {
+    end = drawGate(canvas, gl, prog, uniforms);
+    canvas.style.opacity = 1;
+  });
+  return () => {
+    cancel();
+    end();
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
   };
-  const prog = gl.createProgram();
-  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return () => {};
+}
+
+function drawGate(canvas, gl, prog, uniforms) {
   gl.useProgram(prog);
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -221,7 +225,6 @@ function startShader(canvas, uniforms) {
   return () => {
     cancelAnimationFrame(raf);
     window.removeEventListener("resize", resize);
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
   };
 }
 
@@ -245,6 +248,9 @@ export default function Gate({ onDone }) {
     const f = flow.current;
     if (f.leaving || !f.ready || !f.want) return;
     f.leaving = true;
+    // the scene behind has been holding still: it starts drawing as the gate begins to clear
+    window.dispatchEvent(new Event("gate:open"));
+    root.current.classList.add("leaving");
     const q = gsap.utils.selector(root);
     gsap
       .timeline({ onComplete: onDone })
@@ -305,7 +311,7 @@ export default function Gate({ onDone }) {
       last = now;
       const creep = 0.86 * (1 - Math.exp(-(now - t0) / 2200));
       const target = f.ready ? 1 : Math.max(creep, reported * 0.9);
-      shown += (target - shown) * (1 - Math.exp(-dt * (f.ready ? 7 : 4)));
+      shown += (target - shown) * (1 - Math.exp(-dt * (f.ready ? 16 : 4)));
       if (f.ready && shown > 0.995) shown = 1;
       if (bar.current) bar.current.style.transform = `scaleX(${shown})`;
       const p = Math.round(shown * 100);
@@ -314,10 +320,6 @@ export default function Gate({ onDone }) {
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
-    // letters arrive one by one
-    const q = gsap.utils.selector(root);
-    gsap.fromTo(q(".gate-letter"), { yPercent: 110, opacity: 0, filter: "blur(14px)" }, { yPercent: 0, opacity: 1, filter: "blur(0px)", duration: 1.1, stagger: 0.07, ease: "power4.out", delay: 0.15 });
-    gsap.fromTo(q(".gate-side > *"), { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, stagger: 0.07, ease: "power3.out", delay: 0.5 });
     return () => {
       cancelAnimationFrame(id);
       clearTimeout(fallback);
@@ -336,7 +338,7 @@ export default function Gate({ onDone }) {
 
       <h1 className="gate-word" aria-label="Toasted">
         {LETTERS.map(([ch, col, row], i) => (
-          <span key={i} className="gate-cell" style={{ gridColumn: col + 1, gridRow: row + 1, "--d": (i % 3) + 1 }} aria-hidden="true">
+          <span key={i} className="gate-cell" style={{ gridColumn: col + 1, gridRow: row + 1, "--d": (i % 3) + 1, "--i": i }} aria-hidden="true">
             <span className="gate-letter">{ch}</span>
           </span>
         ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
@@ -9,20 +9,24 @@ import { scroll, seg, ease, lerp } from "@/lib/store";
 import { CALLOUTS } from "@/lib/callouts";
 import { DESK } from "@/lib/desk";
 import { LOW, PHONE } from "@/lib/device";
+import { NOISE_SIZE, noisePixels } from "@/lib/glkit";
+import { warmPrograms, heroJobs } from "@/lib/warm";
 import AdaptiveDpr from "./AdaptiveDpr";
 
 // every picture on a surface seen at an angle (the stickers, posters and packs on the table)
 // stays crisp instead of smearing (the renderer holds it to what the graphics chip offers)
 THREE.Texture.DEFAULT_ANISOTROPY = 8;
-import { Lounge, roomCamera } from "./Lounge";
-import { RoomFX } from "./RoomFX";
+import { roomCamera } from "./roomCamera";
 import { Logo3D } from "./Logo3D";
 import { HeroParticles } from "./HeroParticles";
 import { Booklet, PACK } from "./Booklet";
 import {
-  bgVert, bgFrag, paperVert, paperFrag, smokeVert, smokeFrag, logoVert, logoFrag, veilVert, veilFrag,
+  bgVert, bgFrag, bgShowFrag, paperVert, paperFrag, smokeVert, logoVert, logoFrag, veilVert,
   SMOKE_ATLAS, smokeBakeVert, smokeBakeFrag, smokeFragPhone,
 } from "./shaders";
+
+// the lounge is only seen at the end of the dive: it loads once the visitor is in (AfterIntro, below)
+const Lounge = lazy(() => import("./Lounge").then((m) => ({ default: m.Lounge })));
 
 const C = {
   indigo: "#3a2f5f",
@@ -81,8 +85,11 @@ const paperUniforms = () => ({
 /* ------------------------------------------------------------------ */
 /* Background smoke                                                     */
 /* ------------------------------------------------------------------ */
+// How big the smoke is worked out, per CSS pixel (see bgFrag in shaders.js).
+const SMOKE_SCALE = LOW ? 0.55 : 0.7;
+
 function Background() {
-  const { size } = useThree();
+  const { size, gl } = useThree();
   const palette = useMemo(
     () => ({
       // the original hero smoke: deep night violet, poster purple, plum
@@ -104,9 +111,37 @@ function Background() {
       uMid: { value: new THREE.Color() },
       uHot: { value: new THREE.Color() },
       uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector3(0, 0, -1)) },
+      uNoise: { value: null },
+      uSmoke: { value: null },
     }),
     []
   );
+  // the smoke, drawn small into its own texture (in half floats, so its dark tones never band)
+  const smoke = useMemo(() => {
+    const fine = gl.extensions.has("EXT_color_buffer_float") || gl.extensions.has("EXT_color_buffer_half_float");
+    const target = new THREE.WebGLRenderTarget(2, 2, { type: fine ? THREE.HalfFloatType : THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false });
+    const noise = new THREE.DataTexture(noisePixels(), NOISE_SIZE, NOISE_SIZE);
+    noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+    noise.anisotropy = 1;
+    noise.needsUpdate = true;
+    uniforms.uNoise.value = noise;
+    uniforms.uSmoke.value = target.texture;
+    const mat = new THREE.ShaderMaterial({ vertexShader: bgVert, fragmentShader: bgFrag, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+    quad.frustumCulled = false;
+    const scene = new THREE.Scene();
+    scene.add(quad);
+    return { target, noise, mat, quad, scene, camera: new THREE.Camera() };
+  }, [gl, uniforms]);
+  useEffect(() => {
+    heroJobs.set("smoke", { object: smoke.scene, camera: smoke.camera, target: smoke.target });
+    return () => {
+      smoke.target.dispose();
+      smoke.noise.dispose();
+      smoke.mat.dispose();
+      smoke.quad.geometry.dispose();
+    };
+  }, [smoke]);
   // the pointer's smoke trail: a new puff every time it has moved far enough
   const trail = useMemo(() => ({ pts: [], last: null }), []);
   const tmp = useMemo(() => ({ c: new THREE.Vector2() }), []);
@@ -148,6 +183,16 @@ function Background() {
       if (pt) v.set(pt.x, pt.y, now - pt.t);
       else v.set(0, 0, -1);
     });
+
+    // (inside the room the walls hide it: it holds its last picture)
+    if (scroll.dive > DESK.enter + 0.03) return;
+    const sw = Math.max(2, Math.round(w * SMOKE_SCALE));
+    const sh = Math.max(2, Math.round(h * SMOKE_SCALE));
+    if (smoke.target.width !== sw || smoke.target.height !== sh) smoke.target.setSize(sw, sh);
+    const prev = gl.getRenderTarget();
+    gl.setRenderTarget(smoke.target);
+    gl.render(smoke.scene, smoke.camera);
+    gl.setRenderTarget(prev);
   });
 
   // Built by hand so the material keeps these exact uniform objects
@@ -156,7 +201,7 @@ function Background() {
     () =>
       new THREE.ShaderMaterial({
         vertexShader: bgVert,
-        fragmentShader: bgFrag,
+        fragmentShader: bgShowFrag,
         uniforms,
         depthTest: false,
         depthWrite: false,
@@ -193,15 +238,15 @@ function Paper({ paperRef, uniforms }) {
   );
 }
 
-// Phones draw fewer puffs, each a little denser, read from a sheet worked out once (shaders.js),
-// and no puff grows past about half the screen: the column climbs past the camera, and on a phone
-// hundreds of screen-sized puffs, each working its noise out per pixel, stall the page.
-const PHONE_PUFFS = 150;
+// A few puffs, each fairly dense, read from a sheet worked out once (shaders.js), and no puff grows
+// past about half the screen: the column climbs past the camera, and hundreds of screen-sized
+// puffs, each working its noise out per pixel, stall the page. (The same on every screen.)
+const PUFFS = 150;
 
 function Smoke({ smokeRef, uniforms }) {
   const gl = useThree((s) => s.gl);
   const geo = useMemo(() => {
-    const n = PHONE ? PHONE_PUFFS : 260;
+    const n = PUFFS;
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(n * 3);
     const seed = new Float32Array(n * 3);
@@ -214,22 +259,13 @@ function Smoke({ smokeRef, uniforms }) {
     return g;
   }, []);
   const atlas = useMemo(() => {
-    if (!PHONE) return null;
     const { cols, rows, tile } = SMOKE_ATLAS;
     return new THREE.WebGLRenderTarget(cols * tile, rows * tile, { depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   }, []);
   const material = useMemo(() => {
-    if (!PHONE)
-      return new THREE.ShaderMaterial({
-        vertexShader: smokeVert,
-        fragmentShader: smokeFrag,
-        uniforms,
-        transparent: true,
-        depthWrite: false,
-      });
     uniforms.uAtlas = { value: atlas.texture };
     uniforms.uMaxSize = { value: 400 };
-    uniforms.uBoost = { value: 260 / PHONE_PUFFS };
+    uniforms.uBoost = { value: 260 / PUFFS };
     return new THREE.ShaderMaterial({
       vertexShader: smokeVert,
       fragmentShader: smokeFragPhone,
@@ -241,7 +277,6 @@ function Smoke({ smokeRef, uniforms }) {
   }, [uniforms, atlas]);
   // work the puffs' noise out once, into the sheet
   useEffect(() => {
-    if (!atlas) return;
     const mat = new THREE.ShaderMaterial({ vertexShader: smokeBakeVert, fragmentShader: smokeBakeFrag, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
     const sc = new THREE.Scene();
@@ -514,11 +549,9 @@ function Director() {
       sm.position.copy(tip);
     }
     smokeU.uTime.value = t;
-    // the smoke thickens as the camera rides up into it; phones keep only a light wisp off the
-    // tip, about half as thick, which thins away as the dive starts (no screen-filling smoke)
-    const rise = PHONE ? 0 : ease(seg(d, 0, E));
-    smokeU.uAlpha.value = lit * (1 + rise * 2.5) * (PHONE ? 0.55 * (1 - ease(seg(d, 0, E * 0.6))) : 1);
-    smokeU.uPixelRatio.value = gl.getPixelRatio() * (gl.domElement.height / gl.getPixelRatio() / 900) * (1 + rise * 1.5);
+    // a light wisp off the tip, which thins away as the dive starts (no screen-filling smoke)
+    smokeU.uAlpha.value = lit * 0.55 * (1 - ease(seg(d, 0, E * 0.6)));
+    smokeU.uPixelRatio.value = gl.domElement.height / 900;
 
     /* --- camera --- */
     let fov = 50;
@@ -539,22 +572,20 @@ function Director() {
       // subjects shrink with the rig on narrow screens, so aim at where they actually are
       cam.look.set(lerp(a.look[0], b.look[0], k), lerp(a.look[1], b.look[1], k), lerp(a.look[2], b.look[2], k)).multiplyScalar(fit);
     } else if (!inRoom) {
-      // the dive: from the last story shot, up the smoke column off the ember
+      // the dive: from the last story shot, a gentle drift up off the ember into the dark
       const a = SHOTS[SHOTS.length - 1];
-      const k = ease(seg(d, 0, E)) * (PHONE ? 0.4 : 1);
+      const k = ease(seg(d, 0, E)) * 0.4;
       cam.pos.set(...a.pos).lerp(cam.tmp.copy(tip).add(DIVE_POS), k);
       cam.look.set(...a.look).multiplyScalar(fit).lerp(cam.tmp2.copy(tip).add(DIVE_LOOK), k);
       fov = lerp(50, 72, k);
     } else {
       // the lounge: round the table
       fov = roomCamera(d, viewport.aspect, cam);
-      // phones come in from the dark higher and further back, then settle onto the first shot
-      if (PHONE) {
-        const back = 1 - ease(seg(d, E, E + 0.09));
-        if (back > 0) {
-          cam.pos.sub(cam.look).multiplyScalar(1 + 0.45 * back).add(cam.look);
-          cam.pos.y += 1.6 * back;
-        }
+      // in from the dark higher and further back, then settling onto the first shot
+      const back = 1 - ease(seg(d, E, E + 0.09));
+      if (back > 0) {
+        cam.pos.sub(cam.look).multiplyScalar(1 + 0.45 * back).add(cam.look);
+        cam.pos.y += 1.6 * back;
       }
     }
     camera.position.copy(cam.pos);
@@ -606,48 +637,16 @@ function Director() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Smoke veil: the screen fills with smoke, then clears onto the lounge */
+/* Into the lounge: the screen dims to the night colour as the camera   */
+/* drifts up off the ember, and lifts again on the room. One flat       */
+/* colour: nothing to work out per pixel.                               */
 /* ------------------------------------------------------------------ */
-function SmokeVeil() {
-  const { size } = useThree();
-  const mesh = useRef();
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: veilVert,
-        fragmentShader: veilFrag,
-        uniforms: { uAmount: { value: 0 }, uOut: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 }, uDetail: { value: LOW ? 2 : 4 } },
-        transparent: true,
-        depthTest: false,
-        depthWrite: false,
-      }),
-    []
-  );
-  useFrame((state) => {
-    const d = scroll.dive;
-    const E = DESK.enter;
-    const amount = d < E ? ease(seg(d, E * 0.35, E * 0.95)) : 1 - ease(seg(d, E + 0.01, E + 0.08));
-    material.uniforms.uAmount.value = amount;
-    material.uniforms.uOut.value = d < E ? 0 : 1;
-    material.uniforms.uTime.value = state.clock.elapsedTime;
-    material.uniforms.uAspect.value = size.width / size.height;
-    mesh.current.visible = amount > 0.001;
-  });
-  return (
-    <mesh ref={mesh} frustumCulled={false} renderOrder={1000} material={material}>
-      <planeGeometry args={[2, 2]} />
-    </mesh>
-  );
-}
-
-/* Phones: instead of the smoke veil, the screen dims to the night colour as the camera drifts
-   toward the ember, and lifts again on the lounge. One flat colour: nothing to work out per pixel. */
 const fadeFrag = /* glsl */ `
   uniform float uAmount;
   uniform vec3 uCol;
   void main(){ gl_FragColor = vec4(uCol, uAmount); }
 `;
-function PhoneFade() {
+function DiveFade() {
   const mesh = useRef();
   const material = useMemo(
     () =>
@@ -695,52 +694,88 @@ function StoryLights() {
   );
 }
 
-// Tells the page how loading is going, so the age gate can double as a loader.
-// Ready = nothing left loading and the scene has drawn a few frames.
-function ReadySignal() {
-  const state = useRef({ busy: 0, frames: 0, sent: false });
+// Tells the page how loading is going, so the age gate can double as a loader, and holds the
+// drawing back until there is something ready to draw:
+//   - until the hero's pictures are in and its shaders have compiled (in the background, so the
+//     gate stays smooth) nothing is drawn: drawing too early would make the page wait for them
+//   - then a few frames are drawn, which hands everything over to the graphics chip, and the
+//     gate is told it can open
+//   - and drawing stops again, hidden behind the gate, until the gate starts to clear
+function ReadySignal({ setLoop }) {
+  const { gl, scene, camera } = useThree();
+  const frames = useRef(0);
+  const sent = useRef(false);
   useEffect(() => {
     const m = THREE.DefaultLoadingManager;
-    const st = state.current;
+    let busy = 0;
     const prev = { onStart: m.onStart, onLoad: m.onLoad, onProgress: m.onProgress };
     m.onStart = (...a) => {
-      st.busy = 1;
+      busy = 1;
       prev.onStart?.(...a);
     };
     m.onLoad = (...a) => {
-      st.busy = 0;
+      busy = 0;
       prev.onLoad?.(...a);
     };
     m.onProgress = (url, loaded, total) => {
       window.dispatchEvent(new CustomEvent("scene:progress", { detail: total ? loaded / total : 1 }));
       prev.onProgress?.(url, loaded, total);
     };
-    return () => Object.assign(m, prev);
-  }, []);
+    let stop = () => {};
+    let quiet = 0;
+    const id = setInterval(() => {
+      // (twice in a row, so what has just loaded has had time to be put in the scene)
+      quiet = !busy && heroJobs.has("david") && heroJobs.has("smoke") ? quiet + 1 : 0;
+      if (quiet < 2) return;
+      clearInterval(id);
+      stop = warmPrograms(gl, [{ object: scene, camera }, ...heroJobs.values()], () => setLoop("always"));
+    }, 40);
+    // the gate is opening: draw, whatever happened
+    const open = () => {
+      sent.current = true;
+      setLoop("always");
+    };
+    window.addEventListener("gate:open", open);
+    return () => {
+      clearInterval(id);
+      stop();
+      window.removeEventListener("gate:open", open);
+      Object.assign(m, prev);
+    };
+  }, [gl, scene, camera, setLoop]);
   useFrame(() => {
-    const st = state.current;
-    if (st.sent) return;
-    st.frames++;
-    if (st.frames > 24 && !st.busy) {
-      st.sent = true;
-      window.__sceneReady = true;
-      performance.mark("scene-ready");
-      window.dispatchEvent(new Event("scene:ready"));
-    }
+    if (sent.current || ++frames.current < 4) return;
+    sent.current = true;
+    window.__sceneReady = true;
+    performance.mark("scene-ready");
+    window.dispatchEvent(new Event("scene:ready"));
+    setLoop("never");
   });
   return null;
 }
 
 // The lounge is only seen at the end of the dive, so it isn't built while the loader is up:
-// it mounts once the visitor is in and the hero has settled, as a transition, so React builds
-// it in slices between frames.
+// it loads and mounts once the visitor is in and the hero has settled (or as soon as they scroll
+// on), as a transition, so React builds it in slices between frames.
 function AfterIntro({ children }) {
   const [on, setOn] = useState(false);
   useEffect(() => {
-    const go = () => startTransition(() => setOn(true));
+    let id = 0;
+    const go = () => {
+      clearInterval(id);
+      startTransition(() => setOn(true));
+    };
+    // David takes a few seconds to gather: leave him the graphics chip until he has
+    const settle = () => {
+      const t0 = performance.now();
+      id = setInterval(() => (performance.now() - t0 > 2200 || scroll.heroLeave > 0.15) && go(), 100);
+    };
     if (window.__siteIn) go();
-    else window.addEventListener("site:in", go, { once: true });
-    return () => window.removeEventListener("site:in", go);
+    else window.addEventListener("site:in", settle, { once: true });
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("site:in", settle);
+    };
   }, []);
   return on ? children : null;
 }
@@ -757,20 +792,27 @@ const phoneCap = () => {
   return Math.min(window.devicePixelRatio || 1, want);
 };
 
+// Laptops and desktops: as sharp as the screen up to 1.75 pixels per point, easing off when the
+// graphics chip falls behind: never below the page's own size for David and the pack, a little
+// under it in the lounge, which is dark, soft and by far the most to draw.
+const DESK_STEPS = [1, 0.88, 0.76, 0.64];
+const deskFloor = () => (scroll.dive > DESK.enter * 0.5 ? 0.8 : 1);
+const noFloor = () => 0;
+const deskCap = () => Math.min(window.devicePixelRatio || 1, LOW ? 1.25 : 1.75);
+
 // Once the story and the drop cover the canvas there is nothing to draw: the page says when
 // (Site.jsx, "scene:pause" / "scene:resume") and the render loop stops until it is seen again.
-function Pause() {
-  const setFrameloop = useThree((s) => s.setFrameloop);
+function Pause({ setLoop }) {
   useEffect(() => {
-    const off = () => setFrameloop("never");
-    const on = () => setFrameloop("always");
+    const off = () => setLoop("never");
+    const on = () => setLoop("always");
     window.addEventListener("scene:pause", off);
     window.addEventListener("scene:resume", on);
     return () => {
       window.removeEventListener("scene:pause", off);
       window.removeEventListener("scene:resume", on);
     };
-  }, [setFrameloop]);
+  }, [setLoop]);
   return null;
 }
 
@@ -779,10 +821,17 @@ export default function Scene() {
   // sections sit on top of it. Desk.jsx ignores events aimed at the page's own buttons.
   const source = typeof document !== "undefined" ? document.getElementById("site-root") : undefined;
   const [dpr, setDpr] = useState(PHONE ? PHONE_SHARP : LOW ? [1, 1.25] : [1, 1.75]);
+  // (the canvas takes this as its own setting too, so nothing else puts it back)
+  const [loop, setLoop] = useState("never");
   return (
     <Canvas
       flat
       shadows
+      frameloop={loop}
+      onCreated={({ gl }) => {
+        // asking the driver for each shader's error report makes the page wait for it to compile
+        if (process.env.NODE_ENV === "production") gl.debug.checkShaderErrors = false;
+      }}
       dpr={dpr}
       camera={{ fov: 50, near: 0.05, far: 220, position: [0, 0, 7] }}
       gl={{ antialias: PHONE || !LOW, powerPreference: "high-performance" }}
@@ -797,13 +846,14 @@ export default function Scene() {
         <HeroParticles />
       </Suspense>
       <AfterIntro>
-        <Lounge />
+        <Suspense fallback={null}>
+          <Lounge />
+        </Suspense>
       </AfterIntro>
-      {PHONE ? <PhoneFade /> : <SmokeVeil />}
-      <ReadySignal />
-      <Pause />
-      {PHONE && <AdaptiveDpr cap={phoneCap} onChange={setDpr} />}
-      <RoomFX />
+      <DiveFade />
+      <ReadySignal setLoop={setLoop} />
+      <Pause setLoop={setLoop} />
+      <AdaptiveDpr grains cap={PHONE ? phoneCap : deskCap} steps={PHONE ? undefined : DESK_STEPS} floor={PHONE ? noFloor : deskFloor} onChange={setDpr} />
     </Canvas>
   );
 }

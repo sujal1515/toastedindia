@@ -12,6 +12,7 @@
 // flare (ref whose .current 0..1 brightens the burn, e.g. while the paper is moving).
 import { useEffect, useRef } from "react";
 import { PHONE } from "@/lib/device";
+import { buildProgram } from "@/lib/glkit";
 
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
 
@@ -126,72 +127,69 @@ export default function BurnEdge({ front = 36, paperLeft = 26, flare, className 
     holder.current.appendChild(el);
     const gl = el.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false });
     if (!gl) return () => el.remove();
-    const compile = (type, src) => {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      return s;
-    };
-    const prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return () => el.remove();
-    gl.useProgram(prog);
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(prog, "p");
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    const u = Object.fromEntries(["uRes", "uDpr", "uTime", "uFront", "uLines", "uFlare"].map((n) => [n, gl.getUniformLocation(prog, n)]));
-    const dpr = Math.min(window.devicePixelRatio || 1, PHONE ? 1.5 : 2);
+    let end = () => {};
+    const burn = (prog) => {
+      gl.useProgram(prog);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, "p");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const u = Object.fromEntries(["uRes", "uDpr", "uTime", "uFront", "uLines", "uFlare"].map((n) => [n, gl.getUniformLocation(prog, n)]));
+      const dpr = Math.min(window.devicePixelRatio || 1, PHONE ? 1.5 : 2);
 
-    const size = () => {
-      const w = Math.round(el.clientWidth * dpr);
-      const h = Math.round(el.clientHeight * dpr);
-      if (el.width !== w || el.height !== h) {
-        el.width = w;
-        el.height = h;
-        gl.viewport(0, 0, w, h);
-      }
-    };
-    // the canvas's size is read only when it changes, never per frame (reading it while the
-    // page is scrolling would make the browser lay the page out again, every frame)
-    let shown = true;
-    const ro = new ResizeObserver(() => {
-      shown = el.clientHeight > 0;
-      size();
-    });
-    ro.observe(el);
+      const size = () => {
+        const w = Math.round(el.clientWidth * dpr);
+        const h = Math.round(el.clientHeight * dpr);
+        if (el.width !== w || el.height !== h) {
+          el.width = w;
+          el.height = h;
+          gl.viewport(0, 0, w, h);
+        }
+      };
+      // the canvas's size is read only when it changes, never per frame (reading it while the
+      // page is scrolling would make the browser lay the page out again, every frame)
+      let shown = true;
+      const ro = new ResizeObserver(() => {
+        shown = el.clientHeight > 0;
+        size();
+      });
+      ro.observe(el);
 
-    let raf;
-    let visible = true;
-    const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
-    io.observe(el);
-    const t0 = performance.now();
-    // phones: the little burn on the menu tab is always on screen, so it ticks at 30 a second
-    let last = 0;
-    const frame = (now) => {
+      let raf;
+      let visible = true;
+      const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
+      io.observe(el);
+      const t0 = performance.now();
+      // phones: the little burn on the menu tab is always on screen, so it ticks at 30 a second
+      let last = 0;
+      const frame = (now) => {
+        raf = requestAnimationFrame(frame);
+        if (!visible || document.hidden || !shown) return;
+        if (PHONE && now - last < 32) return;
+        last = now;
+        gl.uniform2f(u.uRes, el.width, el.height);
+        gl.uniform1f(u.uDpr, dpr);
+        gl.uniform1f(u.uTime, (now - t0) / 1000);
+        gl.uniform1f(u.uFront, props.current.front);
+        gl.uniform1f(u.uLines, props.current.paperLeft);
+        gl.uniform1f(u.uFlare, flare?.current ?? 0);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
       raf = requestAnimationFrame(frame);
-      if (!visible || document.hidden || !shown) return;
-      if (PHONE && now - last < 32) return;
-      last = now;
-      gl.uniform2f(u.uRes, el.width, el.height);
-      gl.uniform1f(u.uDpr, dpr);
-      gl.uniform1f(u.uTime, (now - t0) / 1000);
-      gl.uniform1f(u.uFront, props.current.front);
-      gl.uniform1f(u.uLines, props.current.paperLeft);
-      gl.uniform1f(u.uFlare, flare?.current ?? 0);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return () => {
+        cancelAnimationFrame(raf);
+        ro.disconnect();
+        io.disconnect();
+      };
     };
-    raf = requestAnimationFrame(frame);
+    const cancel = buildProgram(gl, VERT, FRAG, (prog) => (end = burn(prog)));
     return () => {
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-      io.disconnect();
+      cancel();
+      end();
       gl.getExtension("WEBGL_lose_context")?.loseContext();
       el.remove();
     };

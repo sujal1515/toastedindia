@@ -24,6 +24,9 @@ import { LEN, buildJoint, paperGrain, emberMaterial, charMaterial, softDot, smok
 import { drawPoster, posterShadow } from "./posterArt";
 import { STORY_RED } from "./storyCopy";
 import AdaptiveDpr from "../scene/AdaptiveDpr";
+import { warmGently } from "@/lib/warm";
+import { DiscardMaterial } from "@react-three/drei/materials/DiscardMaterial";
+import { whenNearOrQuiet } from "@/lib/glkit";
 
 const FOV = 30;
 const CAM_Z = 10;
@@ -431,7 +434,8 @@ function Piece({ st, L, q }) {
   const glow2 = useRef(null);
   useLayoutEffect(() => {
     handMesh.current?.updateMorphTargets();
-  }, [hand]);
+    if (hand) st.hand = true; // (Compile waits for it)
+  }, [hand, st]);
 
   // scratch
   const T = useMemo(
@@ -463,14 +467,14 @@ function Piece({ st, L, q }) {
     const F = fire.current;
     if (F.on < 0 && st.es > 0.9) {
       F.on = t;
-      F.burst = L.phone ? 14 : 30;
-      F.power = L.phone ? 0.8 : 1;
+      F.burst = 14;
+      F.power = 0.8;
     } else if (F.on >= 0 && st.es < 0.45) F.on = -1;
     const since = t - F.on;
     const litK = F.on < 0 ? 0 : smooth(0, 0.8, since);
     const flare = F.on < 0 ? 0 : Math.exp(-since * 2.2) * smooth(0, 0.12, since);
     if (drag > 0.5 && F.drag <= 0.5) {
-      F.burst = L.phone ? 8 : 16;
+      F.burst = 8;
       F.power = 0.7;
     }
     F.drag = drag;
@@ -529,8 +533,8 @@ function Piece({ st, L, q }) {
     }
 
     // the ember: its heat, its glow and the light it throws
-    // (phones: it smoulders, breathing slowly, rather than flickering)
-    const flick = L.phone ? 0.95 + 0.05 * Math.sin(t * 1.6) : 0.9 + 0.1 * Math.sin(t * 17.0) * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 2.1);
+    // (it smoulders, breathing slowly, rather than flickering)
+    const flick = 0.95 + 0.05 * Math.sin(t * 1.6);
     const heat = (1 + 0.12 * Math.sin(t * 0.9) + 2.1 * drag + 2.6 * flare) * flick;
     ember.uniforms.uTime.value = t;
     ember.uniforms.uHeat.value = heat;
@@ -658,12 +662,12 @@ function Piece({ st, L, q }) {
 
 function Rig({ st }) {
   useFrame((state, dt) => {
-    // (phones follow the scroll more softly: touch scrolling arrives in uneven steps)
+    // (following the scroll softly: a finger or a wheel arrives in uneven steps)
     // (kept between 0 and 1 whatever the frame timing: when the canvas wakes up after being
     // off screen its first step can be odd, and these drive the sheet's place and size)
     const k = (r) => Math.min(1, Math.max(0, dt * r));
-    st.ps = Math.min(1, Math.max(0, st.ps + (st.p - st.ps) * k(st.phone ? 3.2 : 5)));
-    st.es = Math.min(1, Math.max(0, st.es + (st.enter - st.es) * k(st.phone ? 2.6 : 4)));
+    st.ps = Math.min(1, Math.max(0, st.ps + (st.p - st.ps) * k(3.2)));
+    st.es = Math.min(1, Math.max(0, st.es + (st.enter - st.es) * k(2.6)));
     st.vel *= Math.exp(-dt * 5);
     st.wave += (Math.min(1, st.vel / 2600) - st.wave) * Math.min(1, dt * 3);
     st.mx += (st.tx - st.mx) * Math.min(1, dt * 4);
@@ -674,7 +678,7 @@ function Rig({ st }) {
 
 function Stage({ st, onPoster }) {
   const L = useLayout();
-  const q = L.phone ? { samples: 4, res: 256 } : { samples: 10, res: 1024 };
+  const q = L.phone ? { samples: 4, res: 256 } : { samples: 4, res: 512 };
   return (
     <>
       <color attach="background" args={[STORY_RED]} />
@@ -693,11 +697,49 @@ function Stage({ st, onPoster }) {
   );
 }
 
+// Compiles everything in the scene without holding the page up (lib/warm.js), once the hand has come
+// back from its worker and the studio light is up: both change which shaders are needed, and any
+// that were missed would freeze the page when first drawn. (If the hand never comes, it goes ahead.)
+function Compile({ st, onReady }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    let stop = () => {};
+    // the glass also draws the scene, and its own far side, into a picture it then bends: each of
+    // those needs its own version of the shaders
+    const target = new THREE.WebGLRenderTarget(1, 1);
+    const discard = new DiscardMaterial();
+    const t0 = performance.now();
+    let id = 0;
+    const start = () => {
+      if (!(st.hand && scene.environment) && performance.now() - t0 < 8000) {
+        id = setTimeout(start, 100);
+        return;
+      }
+      const jobs = [{ object: scene, camera }, { object: scene, camera, target }];
+      scene.traverse((o) => {
+        if (o.material?.anisotropicBlur === undefined) return;
+        jobs.push({ object: o, camera, scene, target, side: THREE.BackSide });
+        // (what stands in for it while the rest is drawn behind it)
+        jobs.push({ object: new THREE.Mesh(o.geometry, discard), camera, scene, target });
+      });
+      stop = warmGently(gl, jobs, onReady);
+    };
+    id = setTimeout(start, 300);
+    return () => {
+      clearTimeout(id);
+      stop();
+      target.dispose();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gl, scene, camera]);
+  return null;
+}
+
 // phones: sharp enough for the poster's print and the glass edges on a sharp screen
 const glassCap = () => Math.min(window.devicePixelRatio || 1, 1.75);
 
 export default function StoryGlass({ section, onPoster }) {
-  const st = useRef({ p: 0, ps: 0, enter: 0, es: 0, vel: 0, wave: 0, tx: 0, ty: 0, mx: 0, my: 0, phone: typeof window !== "undefined" && window.innerWidth < 760 }).current;
+  const st = useRef({ p: 0, ps: 0, enter: 0, es: 0, vel: 0, wave: 0, tx: 0, ty: 0, mx: 0, my: 0 }).current;
   const [on, setOn] = useState(false);
   const wrap = useRef(null);
 
@@ -741,41 +783,37 @@ export default function StoryGlass({ section, onPoster }) {
   }, []);
 
   const phone = typeof window !== "undefined" && window.innerWidth < 760;
-  // on phones the glass draws as sharp as the phone can keep up with (scene/AdaptiveDpr.jsx)
+  // the glass draws as sharp as the machine can keep up with (scene/AdaptiveDpr.jsx)
   const [dpr, setDpr] = useState(phone ? [1.25, 1.75] : [1, 1.75]);
-  // phones: the glass and the poster get drawn for a moment a few seconds after the hero has
-  // settled, well before they are seen, so their shaders and textures are ready and the red wall
-  // doesn't stall on its way up
+  // the canvas is only made once the lounge above is up and quiet (or the visitor is getting near),
+  // never while the gate is loading. Its shaders compile in the background, then the glass and the
+  // poster are drawn for a moment, so everything is ready and the red wall doesn't stall on its
+  // way up
+  const [made, setMade] = useState(false);
+  const [compiled, setCompiled] = useState(false);
   const [warm, setWarm] = useState(false);
+  useEffect(() => whenNearOrQuiet(wrap.current, () => setMade(true)), []);
   useEffect(() => {
-    if (!phone) return;
-    let a = 0;
-    let b = 0;
-    const go = () => {
-      a = setTimeout(() => {
-        setWarm(true);
-        b = setTimeout(() => setWarm(false), 900);
-      }, 7000);
-    };
-    if (window.__siteIn) go();
-    else window.addEventListener("site:in", go, { once: true });
-    return () => {
-      clearTimeout(a);
-      clearTimeout(b);
-      window.removeEventListener("site:in", go);
-    };
-  }, [phone]);
+    if (!compiled) return;
+    setWarm(true);
+    const id = setTimeout(() => setWarm(false), phone ? 900 : 500);
+    return () => clearTimeout(id);
+  }, [compiled, phone]);
   return (
     <div className="tstory-gl" ref={wrap} aria-hidden="true">
-      <Canvas
+      {made && <Canvas
         frameloop={on || warm ? "always" : "never"}
+        onCreated={({ gl }) => {
+          if (process.env.NODE_ENV === "production") gl.debug.checkShaderErrors = false;
+        }}
         dpr={dpr}
         camera={{ fov: FOV, near: 0.1, far: 60, position: [0, 0, CAM_Z] }}
         gl={{ antialias: true, powerPreference: "high-performance" }}
       >
         <Stage st={st} onPoster={onPoster} />
-        {phone && <AdaptiveDpr cap={glassCap} onChange={setDpr} />}
-      </Canvas>
+        <AdaptiveDpr cap={glassCap} floor={phone ? 0 : 0.8} onChange={setDpr} />
+        <Compile st={st} onReady={() => setCompiled(true)} />
+      </Canvas>}
     </div>
   );
 }

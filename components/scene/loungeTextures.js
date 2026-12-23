@@ -1,7 +1,7 @@
 // Painted textures for the lounge (components/scene/Lounge.jsx). All drawn on canvases at load,
 // through makeTexture (so they're uploaded with the rest before the room is revealed).
 import * as THREE from "three";
-import { makeTexture, drawLogo, assets, grain, rng, spacedText } from "./deskTextures";
+import { makeTexture, breathe, drawLogo, assets, grain, rng, spacedText } from "./deskTextures";
 
 const D = (px) => `${px}px ${assets.fonts.display}`;
 const B = (px, w = 600) => `${w} ${px}px ${assets.fonts.body}`;
@@ -11,11 +11,12 @@ export function tanLeatherTexture() {
   return makeTexture(
     1024,
     1024,
-    (ctx, w, h) => {
+    async (ctx, w, h) => {
       ctx.fillStyle = "#9a8270";
       ctx.fillRect(0, 0, w, h);
       const r = rng(91);
       for (let i = 0; i < 260; i++) {
+        if (!(i & 7)) await breathe(ctx);
         const x = r() * w;
         const y = r() * h;
         const rad = 40 + r() * 220;
@@ -27,6 +28,7 @@ export function tanLeatherTexture() {
         ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
       }
       for (let i = 0; i < 60000; i++) {
+        if (!(i & 255)) await breathe(ctx);
         const x = r() * w;
         const y = r() * h;
         const rad = 0.8 + r() * 2.2;
@@ -45,11 +47,12 @@ export function leatherBumpTexture() {
   return makeTexture(
     1024,
     1024,
-    (ctx, w, h) => {
+    async (ctx, w, h) => {
       ctx.fillStyle = "#808080";
       ctx.fillRect(0, 0, w, h);
       const r = rng(17);
       for (let i = 0; i < 90000; i++) {
+        if (!(i & 255)) await breathe(ctx);
         const x = r() * w;
         const y = r() * h;
         const rad = 1 + r() * 2.6;
@@ -209,7 +212,7 @@ export function scrollworkTexture() {
 
 // A deep pile rug in the brand colours: a dark indigo field, a coral border, a cream line.
 export function loungeRugTexture() {
-  return makeTexture(1024, 1024, (ctx, w, h) => {
+  return makeTexture(1024, 1024, async (ctx, w, h) => {
     ctx.fillStyle = "#1b1633";
     ctx.fillRect(0, 0, w, h);
     const ring = (inset, color, width) => {
@@ -222,6 +225,7 @@ export function loungeRugTexture() {
     ring(98, "#2a2350", 20);
     const r = rng(8);
     for (let i = 0; i < 140000; i++) {
+      if (!(i & 511)) await breathe(ctx);
       const x = r() * w;
       const y = r() * h;
       ctx.fillStyle = r() > 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.12)";
@@ -235,13 +239,14 @@ export function floorboardTexture() {
   return makeTexture(
     1024,
     1024,
-    (ctx, w, h) => {
+    async (ctx, w, h) => {
       const r = rng(64);
       const rows = 8;
       const bh = h / rows;
       for (let j = 0; j < rows; j++) {
         let x = -r() * 400;
         while (x < w) {
+          await breathe(ctx);
           const len = 380 + r() * 420;
           const base = 26 + Math.floor(r() * 10);
           ctx.fillStyle = `rgb(${base + 8},${base + 2},${base - 2})`;
@@ -262,7 +267,10 @@ export function floorboardTexture() {
         ctx.fillStyle = "#070605";
         ctx.fillRect(0, j * bh, w, 3);
       }
-      grain(ctx, w, h, 40000, 0.03);
+      for (let i = 0; i < 80; i++) {
+        await breathe(ctx);
+        grain(ctx, w, h, 500, 0.03);
+      }
     },
     { repeat: [5, 5] }
   );
@@ -270,7 +278,7 @@ export function floorboardTexture() {
 
 // The TV: a canvas the screen shows. Boots to the logo, then names whatever's on the table.
 export const TV = { w: 1024, h: 768 };
-export function paintTV(ctx, { product, time }) {
+export function paintTV(ctx, { product, press }) {
   const { w, h } = TV;
   ctx.fillStyle = "#06050b";
   ctx.fillRect(0, 0, w, h);
@@ -299,8 +307,7 @@ export function paintTV(ctx, { product, time }) {
     ctx.fillStyle = "rgba(246,240,220,0.42)";
     spacedText(ctx, "ROLLED IN MUMBAI · TOASTEDINDIA.COM", w / 2, h * 0.74, 4);
   }
-  // PRESS START, blinking
-  if (Math.floor(time * 1.6) % 2 === 0) {
+  if (press) {
     ctx.font = B(20, 700);
     ctx.fillStyle = "#ff4d4d";
     spacedText(ctx, "PRESS START", w / 2, h * 0.88, 8);

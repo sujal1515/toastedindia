@@ -38,7 +38,10 @@ const NAV_LINKS = [
   { label: "Toasted TV", sel: "#reels" },
 ];
 
-const Scene = dynamic(() => import("./scene/Scene"), { ssr: false });
+// (asked for as soon as this code runs, rather than once the page has come alive)
+const loadScene = () => import("./scene/Scene");
+if (typeof window !== "undefined") loadScene();
+const Scene = dynamic(loadScene, { ssr: false });
 const StoryGlass = dynamic(() => import("./story/StoryGlass"), { ssr: false });
 
 const Letters = ({ text }) =>
@@ -239,11 +242,11 @@ export default function Site() {
       const watchLen = () => held() * REELS_WATCH / REELS_HOLD;
       const tvIn = { trigger: ".reels", start: "top bottom", end: "top top", scrub: 0.6 };
       gsap.timeline({ scrollTrigger: tvIn })
-        .fromTo(".rv-1 .rv-media", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", ease: "power2.out", duration: PHONE ? 0.5 : 0.6 }, PHONE ? 0.15 : 0.4)
-        .fromTo(".rv-meta", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3 }, PHONE ? 0.45 : 0.7);
+        .fromTo(".rv-1 .rv-media", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", ease: "power2.out", duration: 0.5 }, 0.15)
+        .fromTo(".rv-meta", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3 }, 0.45);
       const tvAt = (self) => window.dispatchEvent(new CustomEvent("reels:progress", { detail: self.progress }));
       gsap.timeline({
-        scrollTrigger: { start: () => tvTop(), end: () => tvTop() + watchLen(), scrub: PHONE ? 0.7 : 0.5, onUpdate: tvAt, onRefresh: tvAt },
+        scrollTrigger: { start: () => tvTop(), end: () => tvTop() + watchLen(), scrub: 0.7, onUpdate: tvAt, onRefresh: tvAt },
       })
         .fromTo(".rv-1 .rv-media", { clipPath: "inset(0% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 100% 0%)", ease: "sine.inOut", duration: 0.28, immediateRender: false }, 0.36)
         .fromTo(".rv-2 .rv-media", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", ease: "sine.inOut", duration: 0.28 }, 0.36)
@@ -285,20 +288,19 @@ export default function Site() {
 
       // the red wall of the story comes up over the lounge, its top edge burning: the lounge
       // drops back and darkens under it, and the last words there drift up and go
-      // (phones ease after the finger, so the lounge sinks back in one glide)
-      const over = { trigger: ".tstory", start: "top bottom", end: "top top", scrub: PHONE ? 0.6 : true };
+      // (easing after the scroll, so the lounge sinks back in one glide)
+      const over = { trigger: ".tstory", start: "top bottom", end: "top top", scrub: 0.6 };
       gsap.fromTo(".webgl", { yPercent: 0 }, { yPercent: -9, ease: "none", scrollTrigger: over });
       gsap.fromTo(".webgl-dim", { opacity: 0 }, { opacity: 0.8, ease: "sine.in", scrollTrigger: over });
       gsap.fromTo(".desk-finale h2, .desk-finale .btn", { yPercent: 0 }, { yPercent: -60, ease: "power1.in", stagger: 0.05, scrollTrigger: over });
 
       // hide the canvas, and stop drawing it, once the opaque story and Toasted TV cover it.
-      // Phones stop drawing it as soon as the red wall starts up: the lounge holds still on its
-      // last frame while it drops back and darkens, so the phone only has the glass to draw
+      // It stops as soon as the red wall starts up: the lounge holds still on its last frame while
+      // it drops back and darkens, so there is only the glass to draw
       ScrollTrigger.create({
         trigger: ".tstory",
-        start: PHONE ? "top 96%" : "top top",
+        start: "top 96%",
         onEnter: () => {
-          if (!PHONE) gsap.set(".webgl", { visibility: "hidden" });
           window.dispatchEvent(new Event("scene:pause"));
         },
         onLeaveBack: () => {
@@ -306,13 +308,12 @@ export default function Site() {
           window.dispatchEvent(new Event("scene:resume"));
         },
       });
-      if (PHONE)
-        ScrollTrigger.create({
-          trigger: ".tstory",
-          start: "top top",
-          onEnter: () => gsap.set(".webgl", { visibility: "hidden" }),
-          onLeaveBack: () => gsap.set(".webgl", { visibility: "visible" }),
-        });
+      ScrollTrigger.create({
+        trigger: ".tstory",
+        start: "top top",
+        onEnter: () => gsap.set(".webgl", { visibility: "hidden" }),
+        onLeaveBack: () => gsap.set(".webgl", { visibility: "visible" }),
+      });
     }, root);
 
 
