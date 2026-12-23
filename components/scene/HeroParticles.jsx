@@ -4,14 +4,16 @@
 // its true place and depth (the volume map, public/hero/david-normal.webp) and taking its colour
 // from the exact pixel of the poster under it (public/hero/david-chrome.webp), so every curl, lid
 // and lip comes through. Looking straight on he is the poster; as he turns his depth shows.
-//   - entrance: when the age gate clears, the grains swirl in out of a vortex as coral and gold
-//     embers and settle into stone, from his chest up
+//   - entrance: when the age gate clears, a faint cloud of violet dust drifts in the dark; a warm
+//     band of light passes down him, crown to chest, and the dust gathers into stone as it passes
 //   - the pointer sweeps him like dust: where it passes through him the grains are carried along
 //     its stroke and pushed aside, coast with no gravity, drift, and float back to their places
 //     over a few seconds (on touch screens, a finger dragged across him does the same)
-//   - scroll: as the hero scrolls off he comes undone in ribbons, crown first: a glowing ember edge
-//     runs through him and the ribbons curl away round a vortex above him, rising weightless into
-//     violet dust, with gold sparks, twinkling out (scrolling back puts him together again)
+//   - scroll: as the hero scrolls off he bursts, from between his eyes outward: a hot edge runs
+//     out through him and the dust swirls apart and rushes past us, coral and violet, thinning
+//     out (scrolling back puts him together again)
+// Each grain's colour, slope and depth are read off the pictures once, when he loads, so the
+// graphics chip only moves the grains each frame (phones also draw fewer, slightly bigger ones).
 //   - he turns to look at the pointer, with a slow idle sway, and the grains shimmer faintly
 // Behind him a soft coral glow and his shadow lift him off the smoke. He is pinned to the screen
 // (lib/heroLayout.js), like the speech bubble.
@@ -21,60 +23,69 @@ import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { scroll, ease } from "@/lib/store";
 import { heroLayout, DAVID_RATIO } from "@/lib/heroLayout";
-import { LOW } from "@/lib/device";
+import { LOW, PHONE } from "@/lib/device";
 
 const DZ = 9; // distance in front of the camera: behind the logo
 const DEPTH = 0.2323 * 0.8; // his depth, as a fraction of the bust's height
-const COUNT = LOW ? 220000 : 420000;
-const ENTER = 3.4; // seconds the grains take to come together
+const COUNT = PHONE ? 110000 : LOW ? 220000 : 420000;
+const ENTER = 3.6; // seconds the band of light takes to pass down him
 const FLOW_W = 96, FLOW_H = 128; // the dust's flow field over him (see flowFrag)
 
 // Where the grains go: an even scatter (jittered grid) over the inside of his outline, read from
 // the poster's alpha at half size, then shuffled, so that any first share of them is still an even
 // scatter over all of him (only as many are drawn as the screen has pixels for him). Returns their
 // uvs and four randoms each, and how much of the picture he covers.
-function scatter(img, count) {
+function scatter(img, nimg, count) {
   const w = Math.round(img.width / 2), h = Math.round(img.height / 2);
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(img, 0, 0, w, h);
   const a = g.getImageData(0, 0, w, h).data;
+  g.clearRect(0, 0, w, h);
+  g.drawImage(nimg, 0, 0, w, h);
+  const nm = g.getImageData(0, 0, w, h).data;
   let inside = 0;
   for (let i = 3; i < a.length; i += 4) if (a[i] > 127) inside++;
   const cover = inside / (w * h);
   const step = Math.sqrt((w * h * cover) / count);
   const uv = new Float32Array(count * 2), rnd = new Float32Array(count * 4), pos = new Float32Array(count * 3);
+  const col = new Uint8Array(count * 4), nrm = new Uint8Array(count * 3);
   let n = 0, seed = 11;
   const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let y = 0; y < h && n < count; y += step) for (let x = 0; x < w && n < count; x += step) {
     const px = Math.min(w - 1, x + r() * step), py = Math.min(h - 1, y + r() * step);
     if (a[(Math.floor(py) * w + Math.floor(px)) * 4 + 3] < 128) continue;
     uv[n * 2] = px / w; uv[n * 2 + 1] = py / h;
+    const at = (Math.floor(py) * w + Math.floor(px)) * 4;
+    for (let k = 0; k < 4; k++) col[n * 4 + k] = a[at + k];
+    for (let k = 0; k < 3; k++) nrm[n * 3 + k] = nm[at + k];
     pos[n * 3] = px / w - 0.5; pos[n * 3 + 1] = 0.5 - py / h;
     for (let k = 0; k < 4; k++) rnd[n * 4 + k] = r();
     n++;
   }
   for (let i = n - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1));
-    for (const [arr, k] of [[uv, 2], [rnd, 4], [pos, 3]]) for (let q = 0; q < k; q++) {
+    for (const [arr, k] of [[uv, 2], [rnd, 4], [pos, 3], [col, 4], [nrm, 3]]) for (let q = 0; q < k; q++) {
       const t = arr[i * k + q]; arr[i * k + q] = arr[j * k + q]; arr[j * k + q] = t;
     }
   }
-  return { n, uv: uv.subarray(0, n * 2), rnd: rnd.subarray(0, n * 4), pos: pos.subarray(0, n * 3), cover };
+  return { n, uv: uv.subarray(0, n * 2), rnd: rnd.subarray(0, n * 4), pos: pos.subarray(0, n * 3), col: col.subarray(0, n * 4), nrm: nrm.subarray(0, n * 3), cover };
 }
 
 const vert = /* glsl */ `
   attribute vec2 aUv;
   attribute vec4 aRnd;
-  uniform sampler2D uMap;
-  uniform sampler2D uNrm;
+  attribute vec4 aCol;  // the poster's colour at this grain, and how solid it is there
+  attribute vec3 aNrm;  // the volume map at this grain: its slope (xy) and depth (z)
   uniform float uDepth;
   uniform float uDist;
   uniform float uIntro;
   uniform float uLeave;
   uniform float uTime;
   uniform float uSize;
+  uniform float uGrow;  // how big a grain may swell as it rushes past us
+  uniform float uKeep;  // the share of the grains still drawn once he has burst
   uniform mat3 uRot;
   uniform vec2 uPtr;
   uniform float uAspect;
@@ -91,60 +102,64 @@ const vert = /* glsl */ `
 
   void main(){
     vec2 uv = vec2(aUv.x, 1.0 - aUv.y); // textures are flipped
-    vec4 c = texture2D(uMap, uv);
-    vec3 nb = texture2D(uNrm, uv).rgb;
-    vec3 target = vec3(position.xy, nb.b * uDepth);
+    vec3 target = vec3(position.xy, aNrm.z * uDepth);
     // a faint shimmer, so he is never quite still
     target.z += sin(uTime * 1.3 + aRnd.x * 40.0) * 0.0015;
 
     // the grains are lit a touch by the key light, which drifts with the pointer
-    vec3 n = normalize(uRot * vec3(nb.xy * 2.0 - 1.0, 0.75));
+    vec3 n = normalize(uRot * vec3(aNrm.xy * 2.0 - 1.0, 0.75));
     vec3 Lk = normalize(vec3(-0.55 + uPtr.x * 0.5, 0.55 + uPtr.y * 0.35, 0.75));
-    vec3 col = c.rgb * (0.9 + 0.2 * max(dot(n, Lk), 0.0));
+    vec3 col = aCol.rgb * (0.9 + 0.2 * max(dot(n, Lk), 0.0));
     col *= 0.94 + 0.12 * sin(uTime * 2.1 + aRnd.y * 30.0) * aRnd.z;
 
-    // --- coming together: out of a vortex, chest first ---
-    float delay = aRnd.x * 0.45 + (1.0 - aUv.y) * 0.75;
-    float p = clamp(uIntro * 2.2 - delay, 0.0, 1.0);
-    float pe = 1.0 - pow(1.0 - p, 3.0);
-    float a0 = aRnd.y * 6.2832, r0 = 0.55 + aRnd.w * 0.75;
-    vec3 start = vec3(cos(a0) * r0 * 0.85, sin(a0) * r0 + 0.05, (aRnd.z - 0.5) * 0.9);
+    // --- coming in: a cloud of dust, gathered into him by a band of light passing down him ---
+    float it = uIntro * uIntro * (3.0 - 2.0 * uIntro);
+    float s = it * 1.45 - 0.2;                       // the band, in his height from the crown
+    float p = clamp((s - aUv.y + (aRnd.x - 0.5) * 0.08 + 0.32) / 0.32, 0.0, 1.0);
+    float pe = 1.0 - pow(1.0 - p, 4.0);              // it lands softly
+    // the dust: loosely round him, drifting slowly, weightless
+    float ca = aRnd.y * 6.2832, cr = pow(aRnd.z, 0.65) * 0.72;
+    vec3 cloud = vec3(cos(ca) * cr * 1.15, sin(ca) * cr * 0.9 + 0.05, (aRnd.w - 0.5) * 0.8);
+    cloud += vec3(sin(uTime * 0.35 + aRnd.x * 30.0), cos(uTime * 0.3 + aRnd.y * 30.0), sin(uTime * 0.25 + aRnd.z * 30.0)) * 0.03;
+    vec3 start = mix(target, cloud, 0.8 + aRnd.w * 0.2);
     vec3 pos = mix(start, target, pe);
-    pos.xy = rot2(pos.xy - vec2(0.0, 0.05), (1.0 - pe) * (2.6 + aRnd.z * 1.6)) + vec2(0.0, 0.05);
-    vec3 ember = mix(vec3(1.0, 0.3, 0.3), vec3(1.0, 0.78, 0.25), aRnd.w);
-    col = mix(ember, col, smoothstep(0.6, 1.0, pe));
-    float alpha = c.a * smoothstep(0.0, 0.2, p) * mix(0.85, 1.0, pe);
-    float size = 1.0 + (1.0 - pe) * 1.3;
+    // an easy arc on the way in, not a straight line
+    pos.x += sin(pe * 3.1416) * (aRnd.z - 0.5) * 0.12;
+    pos.z += sin(pe * 3.1416) * 0.08;
+    // the band of light: the grains it has just set down glow warm, then cool to stone
+    float band = exp(-pow((aUv.y - s) / 0.04, 2.0)) * pe;
+    // (about a third of the grains show as dust, bright specks twinkling; the rest appear as
+    // they land)
+    float speck = step(aRnd.w, 0.14);
+    float tw0 = 0.6 + 0.4 * sin(uTime * (2.0 + aRnd.x * 3.0) + aRnd.y * 40.0);
+    col = mix(vec3(0.8, 0.74, 1.0), col, smoothstep(0.5, 1.0, pe));
+    col = mix(col, mix(vec3(1.0, 0.56, 0.44), vec3(1.0, 0.86, 0.64), aRnd.w), band * 0.85);
+    float alpha = aCol.a * mix(speck * 0.75 * tw0, 1.0, smoothstep(0.15, 0.9, pe)) * smoothstep(0.0, 0.1, uIntro);
+    float size = mix(1.0 + speck * 0.3, 1.0, pe) * (1.0 + band * 0.45);
 
-    // --- coming undone: in ribbons, crown first, curling away round a vortex above him ---
-    // the ribbons are bands of a smooth noise across him, each with its own moment and curl
-    float band = vnoise(aUv * vec2(3.0, 7.0) + 2.0);
-    float order = aUv.y * 0.5 + band * 0.38 + aRnd.z * 0.12;
-    float lv = clamp((uLeave * 1.9 - order - 0.08) / 0.82, 0.0, 1.0);
-    float spark = step(0.94, aRnd.w);
+    // --- bursting: from between his eyes outward, swirling apart and rushing past us ---
+    float nz = vnoise(aUv * vec2(4.0, 5.0) + 3.0);
+    vec2 ctr = vec2(0.47, 0.36);                     // between his eyes, in his uv
+    float rd = length((aUv - ctr) * vec2(uAspect, 1.0));
+    float order = rd * 0.55 + nz * 0.3 + aRnd.z * 0.1;
+    float lv = clamp((uLeave * 1.5 - order) / 0.7, 0.0, 1.0);
+    float acc = lv * lv;                             // it gathers speed
     if (lv > 0.0) {
-      float e1 = lv * lv * (3.0 - 2.0 * lv);
-      vec2 eye = vec2(0.3, 0.42);
-      vec2 qi = vec2(pos.x * uAspect, pos.y);
-      vec2 rel = rot2(qi - eye, -e1 * (2.2 + band * 2.2 + aRnd.y * 0.7));
-      qi = eye + rel * (1.0 + e1 * (0.3 + band * 0.6 + spark * 0.6));
-      qi.y += e1 * e1 * 0.45;                                // weightless, rising
-      qi.x += sin(lv * 5.0 + band * 12.0) * 0.05 * lv;       // the ribbons wave as they go
-      pos.xy = vec2(qi.x / uAspect, qi.y);
-      pos.z += (aRnd.x - 0.5) * e1 * 0.9 + (band - 0.5) * e1 * 0.5;
+      vec2 c0 = vec2(ctr.x - 0.5, 0.5 - ctr.y);
+      vec2 q = vec2((pos.x - c0.x) * uAspect, pos.y - c0.y);
+      q = rot2(q, acc * (0.8 + nz * 1.5) * (aRnd.y > 0.5 ? 1.0 : -0.55));
+      q *= 1.0 + acc * (0.5 + aRnd.x * 1.3);
+      pos.xy = vec2(q.x / uAspect + c0.x, q.y + c0.y + acc * 0.12);
+      pos.z += acc * (0.3 + aRnd.w * 1.0);
     }
-    // a glowing ember edge runs through him where he comes undone
-    float front = smoothstep(0.0, 0.025, lv) * (1.0 - smoothstep(0.025, 0.11, lv));
-    col = mix(col, vec3(1.0, 0.7, 0.45), front * 0.9);
-    size *= 1.0 + front * 0.5;
-    // then violet dust, and a few gold sparks
-    col = mix(col, mix(vec3(0.58, 0.48, 1.0), vec3(0.86, 0.8, 1.0), band), smoothstep(0.2, 0.7, lv) * (1.0 - spark));
-    col = mix(col, mix(vec3(1.0, 0.45, 0.3), vec3(1.0, 0.86, 0.45), aRnd.x), spark * smoothstep(0.05, 0.25, lv));
-    // twinkling out
-    float tw = 0.55 + 0.45 * sin(uTime * (5.0 + aRnd.w * 9.0) + aRnd.x * 40.0);
-    alpha *= mix(1.0, tw, smoothstep(0.35, 0.8, lv));
-    alpha *= 1.0 - smoothstep(0.72, 1.0, lv);
-    size *= 1.0 + lv * 0.4 + spark * smoothstep(0.05, 0.3, lv) * 1.4;
+    // a hot edge runs out through him, then the dust goes coral and violet as it flies
+    float front = smoothstep(0.0, 0.05, lv) * (1.0 - smoothstep(0.05, 0.22, lv));
+    col = mix(col, vec3(1.0, 0.86, 0.66), front);
+    col = mix(col, mix(vec3(1.0, 0.5, 0.45), vec3(0.86, 0.8, 1.0), nz), smoothstep(0.2, 0.55, lv));
+    alpha *= 1.0 - smoothstep(0.65, 1.0, lv);
+    // and it thins out: only a share of the grains fly all the way
+    alpha *= 1.0 - step(uKeep, aRnd.w) * smoothstep(0.25, 0.6, lv);
+    size *= 1.0 + front * 0.6;
 
     // --- swept like dust: one look into the flow field the pointer stirs up ---
     vec2 fl = texture2D(uFlow, uv).xy;
@@ -162,11 +177,16 @@ const vert = /* glsl */ `
     // where the frame cuts his chest he thins out into dust, so he stands on his own as he rises
     alpha *= smoothstep(1.0, 0.92, aUv.y + (aRnd.w - 0.5) * 0.05);
 
-    vCol = vec4(col, alpha);
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
     // cancel the perspective swelling of the parts nearer the camera, so straight on he
-    // matches the poster exactly; turning him still shows his depth
-    mv.xy *= -mv.z / uDist;
+    // matches the poster exactly (turning him still shows his depth); as he bursts, the dust
+    // keeps its perspective, and swells as it rushes past us
+    float fly = smoothstep(0.0, 0.3, lv);
+    float zc = max(-mv.z, 0.05);
+    mv.xy *= mix(zc / uDist, 1.0, fly);
+    size *= mix(1.0, clamp(uDist / zc, 1.0, uGrow), fly);
+    alpha *= smoothstep(0.4, 1.6, -mv.z);
+    vCol = vec4(col, alpha);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = alpha < 0.01 ? 0.0 : uSize * size;
   }
@@ -282,25 +302,27 @@ export function HeroParticles() {
   const euler = useMemo(() => new THREE.Euler(), []);
   const m4 = useMemo(() => new THREE.Matrix4(), []);
 
-  const grains = useMemo(() => scatter(map.image, COUNT), [map]);
+  const grains = useMemo(() => scatter(map.image, nrm.image, COUNT), [map, nrm]);
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(grains.pos, 3));
     g.setAttribute("aUv", new THREE.BufferAttribute(grains.uv, 2));
     g.setAttribute("aRnd", new THREE.BufferAttribute(grains.rnd, 4));
+    g.setAttribute("aCol", new THREE.BufferAttribute(grains.col, 4, true));
+    g.setAttribute("aNrm", new THREE.BufferAttribute(grains.nrm, 3, true));
     return g;
   }, [grains]);
 
   const uniforms = useMemo(
     () => ({
-      uMap: { value: map },
-      uNrm: { value: nrm },
       uDepth: { value: DEPTH },
       uDist: { value: DZ },
       uIntro: { value: 0 },
       uLeave: { value: 0 },
       uTime: { value: 0 },
       uSize: { value: 2 },
+      uGrow: { value: PHONE ? 3 : 5 },
+      uKeep: { value: PHONE ? 0.4 : 0.6 },
       uRot: { value: new THREE.Matrix3() },
       uPtr: { value: new THREE.Vector2() },
       uAspect: { value: DAVID_RATIO },
@@ -353,7 +375,7 @@ export function HeroParticles() {
     const f = 1 - Math.exp(-dt * 3);
     lk.x += (scroll.mouse.x - lk.x) * f;
     lk.y += (scroll.mouse.y - lk.y) * f;
-    const yaw = lk.x * 0.42 + Math.sin(t * 0.33) * 0.13 + (1 - settled) * 0.5;
+    const yaw = lk.x * 0.42 + Math.sin(t * 0.33) * 0.13 + (1 - settled) * 0.18;
     const pitch = -lk.y * 0.17 + Math.sin(t * 0.27) * 0.045;
     euler.set(pitch, yaw, 0, "YXZ");
     q.setFromEuler(euler);
@@ -361,7 +383,7 @@ export function HeroParticles() {
     // pinned to his box, rising out with the page as the hero scrolls (a little slower than it,
     // so there's time to watch him blow away)
     const cx = (L.left + L.bw / 2 - W / 2) * k;
-    const cy = (H / 2 - (L.top + L.bh / 2)) * k + leave * vh * 0.7 + Math.sin(t * 0.8) * 0.006 * L.bh * k;
+    const cy = (H / 2 - (L.top + L.bh / 2)) * k + leave * vh * 0.45 + Math.sin(t * 0.8) * 0.006 * L.bh * k;
     tmp.set(cx, cy, -DZ).applyQuaternion(camera.quaternion).add(camera.position);
     const m = pts.current;
     m.position.copy(tmp);
@@ -382,7 +404,7 @@ export function HeroParticles() {
     // pixels), each sized by how many are drawn
     const dpr = state.gl.getPixelRatio();
     const px = L.bw * L.bh * dpr * dpr * grains.cover;
-    const used = Math.min(grains.n, Math.max(30000, Math.round(px * 1.8)));
+    const used = Math.min(grains.n, Math.max(30000, Math.round(px * (PHONE ? 1.1 : 1.8))));
     geometry.setDrawRange(0, used);
     // (sized so the grains overlap about two and a half deep: a closed surface that's still grain)
     uniforms.uSize.value = Math.max(1.0, Math.sqrt((px * 2.6) / used));
@@ -400,7 +422,7 @@ export function HeroParticles() {
     const p = ptr.current;
     if (p.fresh) {
       p.fresh = false;
-      const top = L.top - leave * 0.7 * H;
+      const top = L.top - leave * 0.45 * H;
       const U = (p.x - L.left) / L.bw, V = 1 - (p.y - top) / L.bh;
       const tr = trail.current;
       const last = tr.last;
